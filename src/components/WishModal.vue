@@ -1,0 +1,453 @@
+<script setup>
+/**
+ * Wish card, presented as a letter.
+ *
+ *  - Opening: an envelope drops in, the wax-sealed flap swings open, the letter slides out and
+ *    unfolds into the card (~1.5 s; click / tap / any key skips; off for prefers-reduced-motion).
+ *  - Language follows the UI locale by default; per-card buttons switch between
+ *    original / 中文 / English / ไทย. Prev / next wish slide sideways.
+ *  - Long wishes are split into pages: the text flows into CSS columns of exactly one box width
+ *    and the strip is shifted one column per page (works for any script / line breaking).
+ *    Page turns are instant (no animation) so long letters can be read quickly.
+ *  - Wish text is rendered ONLY via {{ }} interpolation (auto-escaped, no v-html).
+ */
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue';
+import { useI18n } from '../i18n/index.js';
+import OrnamentIcon from './OrnamentIcon.vue';
+import { ORNAMENT_COLORS } from '../constants.js';
+
+const props = defineProps({
+  wish: { type: Object, default: null },
+  index: { type: Number, default: 0 },
+  total: { type: Number, default: 0 },
+  direction: { type: String, default: 'next' },
+  gestureActive: { type: Boolean, default: false },
+});
+const emit = defineEmits(['close', 'prev', 'next']);
+const { t, locale } = useI18n();
+
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+const cardLang = ref(locale.value);
+watch(locale, (l) => (cardLang.value = l));
+
+const langOptions = computed(() => [
+  { code: 'original', label: t('card.original') },
+  { code: 'zh', label: '中文' },
+  { code: 'en', label: 'English' },
+  { code: 'th', label: 'ไทย' },
+]);
+
+const text = computed(() => {
+  const c = props.wish?.content || {};
+  return c[cardLang.value] || c.original || '';
+});
+
+const dateText = computed(() => {
+  if (!props.wish?.createdAt) return '';
+  const tag = { zh: 'zh-CN', en: 'en-US', th: 'th-TH' }[locale.value];
+  return new Date(props.wish.createdAt).toLocaleString(tag, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+});
+
+// postmark on the stamp: "DEC 15" / "12月15日" / "15 ธ.ค."
+const postmark = computed(() => {
+  if (!props.wish?.createdAt) return '';
+  const tag = { zh: 'zh-CN', en: 'en-US', th: 'th-TH' }[locale.value];
+  return new Date(props.wish.createdAt).toLocaleDateString(tag, { month: 'short', day: 'numeric' }).toUpperCase();
+});
+
+const accent = computed(() => ORNAMENT_COLORS[props.wish?.ornamentType] || '#ffd34d');
+
+/* ---------------------------------------------------------- envelope opening */
+// phase: 'envelope' (animation playing) | 'open' (letter card shown)
+const phase = ref('open');
+const envStep = ref(0); // 0 = dropping in, 1 = flap open, 2 = letter rising
+const unfolding = ref(false); // first card entrance uses the "unfold" transition
+let envTimers = [];
+
+function clearEnvTimers() {
+  envTimers.forEach(clearTimeout);
+  envTimers = [];
+}
+function playEnvelope() {
+  clearEnvTimers();
+  if (reduceMotion.matches) {
+    phase.value = 'open';
+    return;
+  }
+  phase.value = 'envelope';
+  envStep.value = 0;
+  unfolding.value = true;
+  envTimers.push(setTimeout(() => (envStep.value = 1), 520));
+  envTimers.push(setTimeout(() => (envStep.value = 2), 980));
+  envTimers.push(setTimeout(finishEnvelope, 1580));
+}
+function finishEnvelope() {
+  if (phase.value !== 'envelope') return;
+  clearEnvTimers();
+  phase.value = 'open';
+}
+
+watch(
+  () => props.wish,
+  (w, old) => {
+    if (w && !old) playEnvelope(); // modal opening — not when switching to the next / previous wish
+    if (!w) { clearEnvTimers(); phase.value = 'open'; }
+  },
+  { immediate: true }
+);
+
+const cardTransition = computed(() =>
+  unfolding.value ? 'unfold' : props.direction === 'next' ? 'slide-next' : 'slide-prev'
+);
+
+/* ---------------------------------------------------------- pagination */
+const GAP = 40;                       // px between columns (never visible: viewport clips)
+const viewport = ref(null);
+const flow = ref(null);
+const paged = ref(false);
+const page = ref(0);
+const pageCount = ref(1);
+const pageW = ref(0);
+const pageH = ref(0);
+const narrowQuery = window.matchMedia('(max-aspect-ratio: 9/10), (max-width: 1100px)');
+let lastWidth = 0;
+let seq = 0;
+
+async function paginate() {
+  const my = ++seq;
+  page.value = 0;
+  paged.value = false;
+  pageCount.value = 1;
+  await nextTick();
+  const vp = viewport.value, el = flow.value;
+  if (!vp || !el || my !== seq) return;
+  lastWidth = vp.clientWidth;
+  const lineH = parseFloat(getComputedStyle(el).lineHeight) || 30;
+  const maxH = Math.ceil(lineH * (narrowQuery.matches ? 5 : 7)) + 1; // whole lines only
+  if (el.scrollHeight <= maxH + 2) return; // fits on one page
+  pageW.value = vp.clientWidth;
+  pageH.value = maxH;
+  paged.value = true;
+  await nextTick();
+  if (my !== seq) return;
+  pageCount.value = Math.max(1, Math.round((el.scrollWidth + GAP) / (pageW.value + GAP)));
+}
+
+const columnStyle = (p) => ({
+  width: pageW.value + 'px',
+  height: pageH.value + 'px',
+  columnWidth: pageW.value + 'px',
+  columnGap: GAP + 'px',
+  transform: `translateX(${-p * (pageW.value + GAP)}px)`,
+});
+const flowStyle = computed(() => (paged.value ? columnStyle(page.value) : null));
+
+/**
+ * Turn a page. Returns false when there is no page in that direction (the caller may then
+ * switch to the previous / next wish). While the envelope is still opening, any turn just
+ * skips the animation.
+ */
+function turn(dir) {
+  if (phase.value === 'envelope') { finishEnvelope(); return true; }
+  const target = page.value + dir;
+  if (!paged.value || target < 0 || target >= pageCount.value) return false;
+  page.value = target;
+  return true;
+}
+defineExpose({ turn });
+
+watch(text, paginate);
+const ro = new ResizeObserver(() => {
+  if (viewport.value && Math.abs(viewport.value.clientWidth - lastWidth) > 1) paginate();
+});
+watch(viewport, (el, old) => {
+  if (old) ro.unobserve(old);
+  if (el) { ro.observe(el); paginate(); }
+});
+document.fonts?.ready.then(() => paginate());
+onBeforeUnmount(() => { ro.disconnect(); clearEnvTimers(); });
+
+// touch swipe on the card itself
+let touchX = null;
+const onTouchStart = (e) => (touchX = e.touches[0].clientX);
+const onTouchEnd = (e) => {
+  if (touchX == null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  touchX = null;
+  if (dx < -50) { if (!turn(1)) emit('next'); }
+  else if (dx > 50) { if (!turn(-1)) emit('prev'); }
+};
+</script>
+
+<template>
+  <Transition name="modal">
+    <div
+      v-if="wish"
+      class="wish-modal"
+      role="dialog"
+      aria-modal="true"
+      :style="{ '--accent': accent }"
+      @touchstart.passive="onTouchStart"
+      @touchend="onTouchEnd"
+    >
+      <!-- ===== envelope opening animation ===== -->
+      <div v-if="phase === 'envelope'" class="env-stage" :title="t('card.skip')" @click="finishEnvelope">
+        <div class="envelope" :class="['s' + envStep]">
+          <div class="env-back" />
+          <div class="env-letter">
+            <p>{{ t('card.from', { name: wish.nickname }) }}</p>
+            <i /><i /><i />
+          </div>
+          <div class="env-pocket" />
+          <div class="env-flap" />
+          <div class="env-seal"><OrnamentIcon :type="wish.ornamentType" :size="30" /></div>
+        </div>
+      </div>
+
+      <!-- ===== the letter ===== -->
+      <Transition :name="cardTransition" mode="out-in" @after-enter="unfolding = false">
+        <article v-if="phase === 'open'" :key="wish._id" class="letter">
+          <span class="tape" aria-hidden="true" />
+          <i class="crease c1" aria-hidden="true" /><i class="crease c2" aria-hidden="true" />
+          <button class="close" :aria-label="t('card.close')" @click="emit('close')">✕</button>
+
+          <!-- postage stamp with the ornament + postmark -->
+          <div class="stamp" aria-hidden="true">
+            <div class="stamp-face"><OrnamentIcon :type="wish.ornamentType" :size="40" /></div>
+            <span class="postmark"><b>{{ postmark }}</b></span>
+          </div>
+
+          <header class="letter-head">
+            <p class="dear">{{ t('card.from', { name: wish.nickname }) }}</p>
+            <p class="meta">{{ t('ornaments.' + wish.ornamentType) }} · {{ dateText }}</p>
+          </header>
+
+          <blockquote class="body" :lang="cardLang === 'original' ? wish.originalLang : cardLang">
+            <div ref="viewport" class="viewport ruled" :style="paged ? { height: pageH + 'px' } : null">
+              <div ref="flow" class="flow" :class="{ paged }" :style="flowStyle">{{ text }}</div>
+            </div>
+          </blockquote>
+
+          <div class="sign-row">
+            <div v-if="pageCount > 1" class="pager">
+              <button class="pg" :disabled="page === 0" :aria-label="t('card.prevPage')" @click="turn(-1)">‹</button>
+              <span class="pnum">{{ t('card.page', { n: page + 1, total: pageCount }) }}</span>
+              <button class="pg" :disabled="page >= pageCount - 1" :aria-label="t('card.nextPage')" @click="turn(1)">›</button>
+            </div>
+            <p class="sign">— {{ wish.nickname }}</p>
+          </div>
+
+          <footer class="letter-foot">
+            <div class="langs" role="group">
+              <span v-if="wish.originalLang && wish.originalLang !== 'other'" class="orig-lang">
+                {{ t('card.origLang', { lang: t('langNames.' + wish.originalLang) }) }}
+              </span>
+              <button
+                v-for="o in langOptions"
+                :key="o.code"
+                :class="{ active: cardLang === o.code }"
+                @click="cardLang = o.code"
+              >{{ o.label }}</button>
+            </div>
+            <nav class="letter-nav">
+              <button class="ink-btn" :disabled="total < 2" @click="emit('prev')">‹ {{ t('card.prev') }}</button>
+              <span class="counter">{{ index + 1 }} / {{ total }}</span>
+              <button class="ink-btn" :disabled="total < 2" @click="emit('next')">{{ t('card.next') }} ›</button>
+            </nav>
+            <p v-if="gestureActive" class="gesture-hint">⏸ {{ t('card.gestureHint') }}</p>
+          </footer>
+        </article>
+      </Transition>
+    </div>
+  </Transition>
+</template>
+
+<style scoped>
+.wish-modal {
+  position: fixed; z-index: 45; top: 50%; right: 340px; transform: translateY(-50%);
+  width: min(440px, calc(100vw - 24px));
+  --paper: #fcf5e4;
+  --paper-2: #f4e7c9;
+  --ink: #3a2a1e;
+  --ink-dim: #8a6e55;
+  --rule: rgba(176, 128, 82, .24);
+  --lh: 1.7;
+  --serif: 'Lora', 'Noto Serif SC', 'Noto Serif Thai', 'Songti SC', 'SimSun', Georgia, serif;
+  --hand: 'Mountains of Christmas', 'Ma Shan Zheng', 'Charm', 'Kaiti SC', 'KaiTi', cursive;
+}
+
+/* ------------------------------------------------------------- envelope */
+.env-stage { display: grid; place-items: center; height: 300px; cursor: pointer; perspective: 1200px; }
+.envelope {
+  position: relative; width: 300px; height: 190px;
+  animation: env-drop .5s cubic-bezier(.2, 1.3, .4, 1) both;
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, .45));
+}
+.env-back, .env-pocket, .env-flap { position: absolute; inset: 0; border-radius: 6px; }
+.env-back { background: #d9c095; }
+.env-pocket {
+  z-index: 3;
+  background: linear-gradient(170deg, #f4e5c3, #e6d0a3);
+  clip-path: polygon(0 0, 50% 52%, 100% 0, 100% 100%, 0 100%);
+}
+.env-pocket::after { /* accent stripe along the bottom */
+  content: ''; position: absolute; left: 0; right: 0; bottom: 14px; height: 4px;
+  background: repeating-linear-gradient(90deg, var(--accent) 0 14px, transparent 14px 22px); opacity: .7;
+}
+.env-flap {
+  z-index: 4; transform-origin: top center; transform: perspective(700px) rotateX(0deg);
+  background: linear-gradient(180deg, #ead7ad, #dcc292);
+  clip-path: polygon(0 0, 100% 0, 50% 58%);
+  transition: transform .45s cubic-bezier(.4, 0, .2, 1), z-index 0s .22s;
+}
+.env-seal {
+  position: absolute; z-index: 5; left: 50%; top: 58%; width: 46px; height: 46px; margin: -23px 0 0 -23px;
+  display: grid; place-items: center; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent) 55%, color-mix(in srgb, var(--accent) 60%, #000));
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .35), inset 0 0 0 3px rgba(0, 0, 0, .12);
+  transition: transform .3s ease, opacity .3s ease;
+}
+.env-letter {
+  position: absolute; z-index: 2; left: 16px; right: 16px; top: 10px; height: 160px;
+  padding: 16px 16px 0; border-radius: 4px; background: var(--paper); color: var(--ink);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .15);
+  transition: transform .55s cubic-bezier(.3, .9, .3, 1.1);
+}
+.env-letter p { margin: 0 0 10px; font-family: var(--hand); font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.env-letter i { display: block; height: 7px; margin: 0 0 10px; border-radius: 4px; background: var(--rule); }
+.env-letter i:nth-of-type(2) { width: 85%; }
+.env-letter i:nth-of-type(3) { width: 60%; }
+.envelope.s1 .env-seal, .envelope.s2 .env-seal { transform: scale(.4); opacity: 0; }
+.envelope.s1 .env-flap, .envelope.s2 .env-flap { transform: perspective(700px) rotateX(180deg); z-index: 1; }
+.envelope.s2 .env-letter { transform: translateY(-112px); }
+.envelope.s2 { animation: env-sink .6s .1s ease-in forwards; }
+@keyframes env-drop { from { transform: translateY(-90px) rotate(-8deg) scale(.7); opacity: 0; } }
+@keyframes env-sink { to { transform: translateY(40px); } }
+
+/* ------------------------------------------------------------- the letter (whole card is paper) */
+.letter {
+  position: relative; padding: 26px 26px 16px; border-radius: 4px;
+  color: var(--ink); font-family: var(--serif);
+  background:
+    radial-gradient(ellipse at 20% 0%, rgba(255, 255, 255, .7), transparent 55%),
+    radial-gradient(ellipse at 100% 100%, rgba(214, 170, 110, .22), transparent 60%),
+    linear-gradient(175deg, var(--paper), var(--paper-2));
+  box-shadow: 0 1px 1px rgba(0, 0, 0, .08), 0 14px 40px rgba(0, 0, 0, .5), 0 0 50px color-mix(in srgb, var(--accent) 22%, transparent),
+    inset 0 0 60px rgba(180, 130, 70, .18);
+}
+.letter::after { /* faint paper grain */
+  content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; opacity: .5;
+  background: repeating-radial-gradient(circle at 30% 40%, rgba(120, 80, 40, .025) 0 1px, transparent 1px 3px);
+}
+/* washi tape holding the letter, in the ornament's colour */
+.tape {
+  position: absolute; z-index: 2; top: -11px; left: 50%; width: 96px; height: 24px; transform: translateX(-50%) rotate(-3deg);
+  background: color-mix(in srgb, var(--accent) 55%, rgba(255, 255, 255, .35));
+  opacity: .85; box-shadow: 0 1px 3px rgba(0, 0, 0, .15);
+  clip-path: polygon(3% 0, 97% 4%, 100% 50%, 96% 100%, 2% 96%, 0 50%);
+}
+/* fold creases from being folded into the envelope */
+.crease { position: absolute; left: 0; right: 0; height: 2px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(150, 110, 60, .14), rgba(255, 255, 255, .5)); }
+.crease.c1 { top: 33%; }
+.crease.c2 { top: 66%; }
+
+.close {
+  position: absolute; z-index: 3; top: -12px; right: -12px; width: 34px; height: 34px; border-radius: 50%;
+  border: 0; background: var(--ink); color: var(--paper); font-size: 14px; font-weight: 700;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .35); transition: transform .2s;
+}
+.close:hover { transform: rotate(90deg) scale(1.05); }
+
+/* postage stamp */
+.stamp { position: absolute; top: 18px; right: 22px; transform: rotate(4deg); }
+.stamp-face {
+  width: 62px; height: 72px; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--accent) 22%, #fffaf0);
+  border: 2px solid color-mix(in srgb, var(--accent) 60%, #fff);
+  outline: 4px dotted var(--paper); outline-offset: -1px; /* perforated edge */
+  box-shadow: 0 0 0 4px #fffaf0, 0 2px 6px rgba(0, 0, 0, .25);
+}
+.postmark {
+  position: absolute; left: -26px; bottom: -14px; width: 54px; height: 54px; border-radius: 50%;
+  display: grid; place-items: center; transform: rotate(-16deg);
+  border: 2px solid rgba(70, 60, 110, .55); color: rgba(70, 60, 110, .7);
+  font: 700 10px/1 var(--serif); letter-spacing: .5px; text-align: center;
+}
+.postmark::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; border: 1px solid rgba(70, 60, 110, .4); }
+
+.letter-head { padding-right: 84px; margin-bottom: 14px; min-height: 64px; }
+.dear { margin: 0; font-family: var(--hand); font-weight: 700; font-size: 26px; line-height: 1.2; color: color-mix(in srgb, var(--accent) 45%, var(--ink)); }
+.meta { margin: 6px 0 0; font-size: 12.5px; font-style: italic; color: var(--ink-dim); }
+
+/* writing area */
+.body { position: relative; margin: 0; padding: 2px 0 2px 18px; font-size: 18px; line-height: var(--lh); }
+.body::before { /* red margin line */
+  content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 2px; border-radius: 2px;
+  background: color-mix(in srgb, #d9534f 65%, transparent);
+}
+.ruled {
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--lh) * 1em - 1px),
+    var(--rule) calc(var(--lh) * 1em - 1px), var(--rule) calc(var(--lh) * 1em));
+}
+.viewport { overflow: hidden; min-height: calc(var(--lh) * 2em); }
+.flow { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
+.flow.paged { column-fill: auto; }
+.sign-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; min-height: 34px; }
+.sign { margin: 0 0 0 auto; font-family: var(--hand); font-weight: 700; font-size: 22px; color: color-mix(in srgb, var(--accent) 40%, var(--ink)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+.pager { display: flex; align-items: center; gap: 8px; }
+.pg { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--ink-dim); background: transparent; color: var(--ink); font-size: 17px; line-height: 1; transition: .2s; }
+.pg:disabled { opacity: .3; cursor: default; }
+.pg:not(:disabled):hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.pnum { font-size: 12.5px; font-style: italic; color: var(--ink-dim); font-variant-numeric: tabular-nums; min-width: 66px; text-align: center; }
+
+.letter-foot { margin-top: 12px; padding-top: 12px; border-top: 1px dashed rgba(138, 110, 85, .45); }
+.langs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-family: var(--font); }
+.orig-lang { font-size: 12px; font-style: italic; color: var(--ink-dim); margin-right: auto; font-family: var(--serif); }
+.langs button {
+  border: 0; background: transparent; padding: 5px 9px; border-radius: 999px; font-size: 13px; color: var(--ink-dim); transition: .2s;
+}
+.langs button:hover { color: var(--ink); background: rgba(138, 110, 85, .12); }
+.langs button.active { color: var(--ink); font-weight: 700; background: color-mix(in srgb, var(--accent) 30%, transparent); box-shadow: inset 0 -2px 0 var(--accent); }
+.letter-nav { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; gap: 8px; }
+.ink-btn {
+  padding: 8px 16px; border-radius: 999px; border: 1.5px solid var(--ink); background: transparent;
+  color: var(--ink); font: 600 14px var(--font); transition: .2s;
+}
+.ink-btn:not(:disabled):hover { background: var(--ink); color: var(--paper); }
+.ink-btn:disabled { opacity: .35; cursor: default; }
+.counter { font-size: 13px; font-style: italic; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.gesture-hint { margin: 10px 0 0; text-align: center; font-size: 12px; color: var(--ink-dim); }
+
+/* ------------------------------------------------------------- transitions */
+.modal-enter-active, .modal-leave-active { transition: opacity .3s ease, transform .35s cubic-bezier(.2, .9, .3, 1.2); }
+.modal-enter-from, .modal-leave-to { opacity: 0; transform: translateY(-46%) scale(.94); }
+
+.unfold-enter-active { animation: unfold .55s cubic-bezier(.25, .9, .3, 1.05) both; transform-origin: 50% 0; }
+.unfold-leave-active { transition: opacity .15s; }
+.unfold-leave-to { opacity: 0; }
+@keyframes unfold {
+  0% { opacity: 0; transform: perspective(1200px) translateY(30px) rotateX(-75deg) scale(.75); }
+  60% { opacity: 1; }
+  100% { transform: none; }
+}
+
+.slide-next-enter-active, .slide-next-leave-active, .slide-prev-enter-active, .slide-prev-leave-active { transition: opacity .22s ease, transform .22s ease; }
+.slide-next-enter-from { opacity: 0; transform: translateX(60px) rotate(2deg); }
+.slide-next-leave-to { opacity: 0; transform: translateX(-60px) rotate(-2deg); }
+.slide-prev-enter-from { opacity: 0; transform: translateX(-60px) rotate(-2deg); }
+.slide-prev-leave-to { opacity: 0; transform: translateX(60px) rotate(2deg); }
+
+@media (max-aspect-ratio: 9/10), (max-width: 1100px) {
+  .wish-modal { top: auto; right: 50%; bottom: 12px; transform: translateX(50%); }
+  .modal-enter-from, .modal-leave-to { transform: translate(50%, 30px); }
+  .letter { padding: 22px 18px 12px; }
+  .body { font-size: 16.5px; }
+  .dear { font-size: 22px; }
+  .letter-head { min-height: 54px; padding-right: 70px; margin-bottom: 10px; }
+  .stamp { top: 14px; right: 16px; transform: rotate(4deg) scale(.82); transform-origin: top right; }
+  .close { top: -10px; right: -6px; }
+  .env-stage { height: 260px; }
+}
+</style>
