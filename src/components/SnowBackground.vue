@@ -24,7 +24,7 @@ function frame(t) {
   if (isLowSpec.value && t - last < 1000 / 30 - 4) return; // 30 fps cap
   last = t;
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fillStyle = 'rgba(243,238,225,0.8)';
   for (const f of flakes) {
     f.y += f.s;
     f.x += Math.sin(t / 1500 + f.p) * 0.35;
@@ -59,8 +59,8 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.snow-bg { position: fixed; inset: 0; z-index: 0; background: radial-gradient(ellipse at 50% 110%, #1b2d5c 0%, #0a1430 45%, #03060f 100%); overflow: hidden; }
-.aurora { position: absolute; inset: -20% -10% auto; height: 70%; background: radial-gradient(ellipse at 30% 50%, rgba(46, 204, 113, .18), transparent 60%), radial-gradient(ellipse at 70% 40%, rgba(155, 89, 182, .16), transparent 60%); filter: blur(30px); animation: drift 14s ease-in-out infinite alternate; }
+.snow-bg { position: fixed; inset: 0; z-index: 0; background: radial-gradient(ellipse at 50% 110%, #0e3325 0%, #04241a 45%, #001711 100%); overflow: hidden; }
+.aurora { position: absolute; inset: -20% -10% auto; height: 70%; background: radial-gradient(ellipse at 30% 50%, rgba(234, 201, 130, .10), transparent 60%), radial-gradient(ellipse at 70% 40%, rgba(47, 128, 86, .18), transparent 60%); filter: blur(30px); animation: drift 14s ease-in-out infinite alternate; }
 .tree-silhouette { position: absolute; bottom: -4vh; left: 50%; transform: translateX(-50%); font-size: 46vh; opacity: .07; filter: blur(2px); }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* NB: the whole selector must sit inside :global() — Vue compiles ":global(a) .b" to just "a",

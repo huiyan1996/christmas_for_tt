@@ -8,7 +8,7 @@
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useI18n } from '../i18n/index.js';
 import OrnamentIcon from '../components/OrnamentIcon.vue';
-import { ORNAMENT_TYPES, ORNAMENT_COLORS, LIMITS } from '../constants.js';
+import { ORNAMENT_TYPES, ORNAMENT_COLORS, LIMITS, POLAROID } from '../constants.js';
 import { adminToken, login, logout, listWishes, updateWish, deleteWishes, retranslate, AdminError } from '../api/admin.js';
 
 const { t, locale } = useI18n();
@@ -151,7 +151,7 @@ function openEdit(w) {
   editing.value = w;
   Object.assign(form, {
     nickname: w.nickname || '',
-    ornamentType: ORNAMENT_TYPES.includes(w.ornamentType) ? w.ornamentType : 'gold_bell',
+    ornamentType: w.ornamentType === POLAROID || ORNAMENT_TYPES.includes(w.ornamentType) ? w.ornamentType : 'gold_bell',
     originalLang: LANGS.includes(w.originalLang) ? w.originalLang : 'other',
     content: { original: '', zh: '', en: '', th: '', ...w.content },
   });
@@ -282,7 +282,8 @@ onBeforeUnmount(() => {
             <em v-if="w.updatedAt" class="edited" :title="dateFmt(w.updatedAt)">✎ {{ t('admin.edited') }}</em>
           </span>
           <span class="name">
-            <OrnamentIcon :type="w.ornamentType" :size="26" />
+            <a v-if="w.photo" class="thumb" :href="w.photo.src" target="_blank" rel="noopener" :title="t('admin.photo')"><img :src="w.photo.src" alt="" loading="lazy" /></a>
+            <OrnamentIcon v-else :type="w.ornamentType" :size="26" />
             <b>{{ w.nickname }}</b>
           </span>
           <div class="msgs" :class="{ open: expanded.has(w._id) }">
@@ -334,7 +335,11 @@ onBeforeUnmount(() => {
             </label>
           </div>
 
-          <fieldset class="field">
+          <div v-if="form.ornamentType === POLAROID" class="field polaroid-note">
+            <span>{{ t('admin.ornament') }}</span>
+            <p><img v-if="editing.photo" :src="editing.photo.src" alt="" /> {{ t('ornaments.polaroid') }} · <small>{{ t('admin.polaroidFixed') }}</small></p>
+          </div>
+          <fieldset v-else class="field">
             <legend>{{ t('admin.ornament') }}</legend>
             <div class="orns">
               <label
@@ -398,7 +403,7 @@ input, textarea, select {
   width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--glass-border);
   background: rgba(0, 0, 0, .3); color: var(--text); outline: none; font: inherit;
 }
-input:focus, textarea:focus, select:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(255, 211, 77, .18); }
+input:focus, textarea:focus, select:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(234, 201, 130, .18); }
 select option { background: #0e1834; }
 textarea { resize: vertical; line-height: 1.55; }
 .invalid { border-color: #ff6b6b !important; }
@@ -428,7 +433,7 @@ textarea { resize: vertical; line-height: 1.55; }
   padding: 12px 14px; border-top: 1px solid rgba(255, 255, 255, .07);
 }
 .row.head { border-top: 0; background: rgba(255, 255, 255, .06); font-size: 12.5px; font-weight: 700; color: var(--text-dim); align-items: center; }
-.row.checked { background: rgba(255, 211, 77, .08); }
+.row.checked { background: rgba(234, 201, 130, .08); }
 .right { text-align: right; }
 .m-only { display: none; }
 .cb { display: grid; place-items: center; height: 24px; cursor: pointer; }
@@ -437,6 +442,11 @@ textarea { resize: vertical; line-height: 1.55; }
 .edited { display: block; font-style: normal; font-size: 11.5px; color: #8fd8ff; margin-top: 3px; }
 .name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thumb { flex: 0 0 auto; display: block; width: 30px; height: 36px; padding: 2px 2px 6px; background: #a78452; border-radius: 2px; }
+.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.polaroid-note p { margin: 4px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.polaroid-note img { width: 44px; height: 44px; object-fit: cover; border: 3px solid #a78452; border-radius: 2px; }
+.polaroid-note small { color: var(--text-dim); }
 .msgs p { margin: 0 0 4px; display: flex; gap: 8px; font-size: 13.5px; line-height: 1.5; }
 .msgs i { flex: 0 0 38px; font-style: normal; font-size: 11px; font-weight: 700; color: var(--text-dim); padding-top: 2px; }
 .msgs i.orig { color: var(--gold); }

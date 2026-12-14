@@ -12,12 +12,12 @@ const props = defineProps({
   mode: { type: String, default: 'browse' }, // 'browse' | 'modal'
   autoCollapse: { type: Boolean, default: false }, // e.g. small screens while a card is open
 });
-const emit = defineEmits(['rotate', 'pinch', 'active-change']);
+const emit = defineEmits(['rotate', 'pinch', 'fist', 'active-change']);
 const { t } = useI18n();
 
 const videoEl = ref(null);
 const canvasEl = ref(null);
-const expanded = ref(window.innerWidth > 640); // collapsed by default on phones
+const expanded = ref(false); // a small pill until opened: keeps the tree view clean
 const state = ref('off'); // off | loading | on | error
 const errorKey = ref('');
 const status = ref({ hands: 0, posture: 'none', gesture: 'idle', fps: 0, cooldown: 0 });
@@ -26,6 +26,7 @@ let controller = null;
 const legend = computed(() => [
   { key: 'rotate', icon: '🖐️↔️', active: props.mode === 'browse' },
   { key: 'pinch', icon: '🤏', active: props.mode === 'browse' },
+  { key: 'fist', icon: '✊', active: true },
 ]);
 
 const statusText = computed(() => t('gesture.state.' + status.value.gesture));
@@ -33,6 +34,7 @@ const highlightKey = computed(() => {
   const g = status.value.gesture;
   if (g.startsWith('rotate')) return 'rotate';
   if (g === 'pinch') return 'pinch';
+  if (g === 'fist') return 'fist';
   return '';
 });
 
@@ -46,6 +48,7 @@ async function toggleCamera() {
       controller = new GestureController({ video: videoEl.value, canvas: canvasEl.value, lowSpec: isLowSpec.value });
       controller.on('rotate', (p) => emit('rotate', p.velocity));
       controller.on('pinch', (p) => emit('pinch', p));
+      controller.on('fist', () => emit('fist'));
       controller.on('status', (s) => (status.value = s));
     }
     controller.setMode(props.mode);
@@ -134,11 +137,11 @@ onBeforeUnmount(() => {
 .gp-head strong { margin-right: auto; }
 .gp-toggle { width: 30px; height: 30px; font-size: 15px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: #777; }
-.dot.on { background: #3ddc84; box-shadow: 0 0 10px #3ddc84; }
+.dot.on { background: var(--gold); box-shadow: 0 0 10px var(--gold); animation: blink 1.6s ease-in-out infinite; }
 .dot.loading { background: var(--gold); animation: blink 1s infinite; }
 .dot.error { background: #ff5a5a; }
 .gp-body { margin-top: 10px; }
-.cam { position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; background: #050814; border: 1px solid var(--glass-border); }
+.cam { position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; background: #04120d; border: 1px solid var(--glass-border); }
 .cam video, .cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 .cam video { opacity: 0; }
 .cam.live video { opacity: .85; }
@@ -151,9 +154,9 @@ onBeforeUnmount(() => {
 .privacy { font-size: 11px; color: var(--text-dim); margin: 8px 2px 4px; }
 h4 { margin: 12px 0 6px; font-size: 13px; color: var(--gold); }
 .legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.legend li { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 10px; background: rgba(255, 255, 255, .05); transition: .2s; }
+.legend li { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 10px; background: rgba(234, 201, 130, .05); transition: .2s; }
 .legend li.dim { opacity: .45; }
-.legend li.hit { background: rgba(255, 211, 77, .22); box-shadow: inset 0 0 0 1px rgba(255, 211, 77, .6); opacity: 1; }
+.legend li.hit { background: rgba(234, 201, 130, .22); box-shadow: inset 0 0 0 1px rgba(234, 201, 130, .6); opacity: 1; }
 .legend .ico { font-size: 20px; width: 40px; text-align: center; flex-shrink: 0; }
 .legend .txt { display: flex; flex-direction: column; font-size: 12.5px; line-height: 1.35; }
 .legend small { color: var(--text-dim); font-size: 11.5px; }

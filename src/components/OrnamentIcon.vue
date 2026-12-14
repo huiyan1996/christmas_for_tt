@@ -33,6 +33,15 @@ defineProps({ type: { type: String, required: true }, size: { type: Number, defa
       <path d="M28 17q4 3 8 0" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" />
       <circle cx="32" cy="27" r="1.8" fill="#fff" /><circle cx="32" cy="33" r="1.8" fill="#e0142c" /><circle cx="32" cy="39" r="1.8" fill="#fff" />
     </g>
+    <g v-else-if="type === 'polaroid'">
+      <g transform="rotate(-6 32 32)">
+        <rect x="13" y="8" width="38" height="47" rx="2" fill="#a78452" />
+        <rect x="17" y="12" width="30" height="28" fill="#2f5a44" />
+        <path d="M17 40l9-10 6 6 5-4 10 8z" fill="#eac982" opacity=".85" />
+        <circle cx="40" cy="19" r="3" fill="#f3eee1" opacity=".9" />
+        <path d="M19 47h18" stroke="#25190e" stroke-width="2" stroke-linecap="round" opacity=".55" />
+      </g>
+    </g>
     <g v-else-if="type === 'candy_cane'">
       <path d="M38 58V22a8 8 0 0 0-16 0v4" fill="none" stroke="url(#p-cane)" stroke-width="9" stroke-linecap="round" />
     </g>

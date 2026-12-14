@@ -22,6 +22,8 @@ const props = defineProps({
   total: { type: Number, default: 0 },
   direction: { type: String, default: 'next' },
   gestureActive: { type: Boolean, default: false },
+  /** wide screens: { letterLeft, letterW } from focusLayout, so the letter sits beside the photo */
+  anchor: { type: Object, default: null },
 });
 const emit = defineEmits(['close', 'prev', 'next']);
 const { t, locale } = useI18n();
@@ -187,7 +189,7 @@ const onTouchEnd = (e) => {
       class="wish-modal"
       role="dialog"
       aria-modal="true"
-      :style="{ '--accent': accent }"
+      :style="[{ '--accent': accent }, anchor ? { left: anchor.letterLeft + 'px', right: 'auto', width: anchor.letterW + 'px' } : null]"
       @touchstart.passive="onTouchStart"
       @touchend="onTouchEnd"
     >
@@ -265,7 +267,7 @@ const onTouchEnd = (e) => {
 
 <style scoped>
 .wish-modal {
-  position: fixed; z-index: 45; top: 50%; right: 340px; transform: translateY(-50%);
+  position: fixed; z-index: 45; top: 50%; right: max(5vw, 32px); transform: translateY(-50%);
   width: min(440px, calc(100vw - 24px));
   --paper: #fcf5e4;
   --paper-2: #f4e7c9;
@@ -439,7 +441,7 @@ const onTouchEnd = (e) => {
 .slide-prev-enter-from { opacity: 0; transform: translateX(-60px) rotate(-2deg); }
 .slide-prev-leave-to { opacity: 0; transform: translateX(60px) rotate(2deg); }
 
-@media (max-aspect-ratio: 9/10), (max-width: 1100px) {
+@media (max-aspect-ratio: 9/10), (max-width: 720px) {
   .wish-modal { top: auto; right: 50%; bottom: 12px; transform: translateX(50%); }
   .modal-enter-from, .modal-leave-to { transform: translate(50%, 30px); }
   .letter { padding: 22px 18px 12px; }

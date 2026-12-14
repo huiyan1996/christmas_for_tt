@@ -4,6 +4,7 @@
  *  Events (via `on(type, cb)`):
  *   'rotate' { velocity }            continuous, BROWSE mode — palm horizontal speed (screen-widths/s)
  *   'pinch'  { x, y }                discrete,  BROWSE mode — thumb/index pinch (edge-triggered)
+ *   'fist'   {}                      discrete,  ANY mode    — fist held still for ~0.5 s (spread / gather, or close a card)
  *   'status' { hands, posture, gesture, fps, cooldown }   UI feedback, every frame (throttled)
  *
  *  Robustness:
@@ -37,6 +38,7 @@ export const DEFAULTS = {
   zoneMaxSpeed: 0.9,             // equivalent hand speed at the frame edge
   zoneMinSpeed: 0.3,             // equivalent hand speed just inside the zone
   zoneConfirmFrames: 3,
+  fistHoldMs: 500,
   historyMs: 450,
 };
 
@@ -109,6 +111,30 @@ export class GestureController {
     this.pinch = { active: false, frames: 0, released: true };
     this.zone = null;              // 'left' | 'right' | null (joystick rotation zone)
     this.zoneFrames = 0;
+    this.fist = { since: 0, misses: 0, armed: true };
+  }
+
+  /**
+   * Fist held for fistHoldMs fires once; the hand must open again before the next one.
+   * Works with a card open too (it closes the card).
+   * @returns {boolean} true while a fist is being held
+   */
+  _trackFist(lm, now) {
+    const f = this.fist;
+    if (isFist(lm)) {
+      f.misses = 0;
+      if (!f.since) f.since = now;
+      if (f.armed && now - f.since >= this.opts.fistHoldMs && this._cooldownReady(now)) {
+        f.armed = false;
+        this._fireDiscrete('fist', {}, now);
+      }
+      return true;
+    }
+    if (++f.misses >= 3) { // a few frames of tolerance for flickering detection
+      f.since = 0;
+      f.armed = true;
+    }
+    return false;
   }
 
   _cooldownReady(now) {
@@ -256,7 +282,7 @@ export class GestureController {
     if (this.mode === 'browse') {
       const w = canvas.width, h = canvas.height, edge = this.opts.zoneInner * w;
       const activeRaw = this.zoneFrames >= 2 ? (this.zone === 'left' ? 'right' : this.zone === 'right' ? 'left' : null) : null;
-      ctx.fillStyle = 'rgba(124,245,198,0.16)';
+      ctx.fillStyle = 'rgba(234,201,130,0.16)';
       if (activeRaw === 'left') ctx.fillRect(0, 0, edge, h);
       if (activeRaw === 'right') ctx.fillRect(w - edge, 0, edge, h);
       ctx.strokeStyle = 'rgba(255,255,255,0.28)';
@@ -269,7 +295,7 @@ export class GestureController {
       ctx.setLineDash([]);
     }
     if (!result.landmarks?.length) return;
-    const color = this.pinch.active ? '#ffd34d' : '#7cf5c6';
+    const color = this.pinch.active ? '#eac982' : this.fist?.since ? '#f5c798' : '#a9d8b8';
     for (const lm of result.landmarks) {
       this.drawingUtils.drawConnectors(lm, this.HandLandmarker.HAND_CONNECTIONS, { color, lineWidth: 3 });
       this.drawingUtils.drawLandmarks(lm, { color: '#ffffff', fillColor: color, lineWidth: 1, radius: 3 });
@@ -279,7 +305,7 @@ export class GestureController {
       for (const id of [LM.THUMB_TIP, LM.INDEX_TIP]) {
         ctx.beginPath();
         ctx.arc(lm[id].x * canvas.width, lm[id].y * canvas.height, 6, 0, Math.PI * 2);
-        ctx.fillStyle = '#ffd34d';
+        ctx.fillStyle = '#eac982';
         ctx.fill();
       }
     }
@@ -313,10 +339,12 @@ export class GestureController {
 
     // ---------- card open: gestures are paused (use mouse / touch / keyboard on the card)
     if (this.mode !== 'browse') {
-      this._resetTracking();
-      this.pinch.released = false; // fingers must open again before the next pinch counts
+      const fist = this._trackFist(hands[0], now);
+      this.history = [];
+      this.vxSmoothed = 0;
+      this.pinch = { active: false, frames: 0, released: false }; // fingers must open again before the next pinch counts
       this.emit('rotate', { velocity: 0 });
-      this._status(now, 1, 'none', 'paused');
+      this._status(now, 1, fist ? 'fist' : 'none', fist ? 'fist' : 'paused');
       return;
     }
 
@@ -324,6 +352,7 @@ export class GestureController {
     const lm = hands[0];
     const palm = palmCenter(lm);
     posture = isFist(lm) ? 'fist' : isOpenPalm(lm) ? 'open' : 'other';
+    const holdingFist = this._trackFist(lm, now);
 
     // palm-centre history for velocity estimation
     this.history.push({ x: palm.x, y: palm.y, t: now });
@@ -365,6 +394,7 @@ export class GestureController {
       this.emit('rotate', { velocity: 0 });
       gesture = 'pinch';
     }
+    if (holdingFist && gesture === 'idle') gesture = 'fist';
 
     this._status(now, 1, posture, gesture);
   }

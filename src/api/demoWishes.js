@@ -1,14 +1,23 @@
 /** Sample wishes shown when the backend is not connected (demo mode). */
-const w = (id, nickname, originalLang, original, zh, en, th, ornamentType, daysAgo) => ({
+const w = (id, nickname, originalLang, original, zh, en, th, ornamentType, daysAgo, photo) => ({
   _id: 'demo-' + id,
   nickname,
   originalLang,
   content: { original, zh, en, th },
   ornamentType,
+  ...(photo ? { photo: { src: `/demo/${photo}.webp` } } : {}),
   createdAt: new Date(Date.now() - daysAgo * 864e5).toISOString(),
 });
+/** Polaroid wish (photo + caption) */
+const p = (id, nickname, photo, zh, en, th, daysAgo) => w(id, nickname, 'zh', zh, zh, en, th, 'polaroid', daysAgo, photo);
 
 export const DEMO_WISHES = [
+  p(13, '小雪', 'winter-street', '那晚街灯早早亮了。我们踩着新雪往前走，谁也没有催着回家。', 'The street lights came on early that night. We walked on through the fresh snow and nobody hurried home.', 'คืนนั้นไฟถนนสว่างเร็ว เราเดินย่ำหิมะใหม่ไปเรื่อย ๆ ไม่มีใครรีบกลับบ้าน', 0.05),
+  p(14, 'Ming', 'tree-lights', '灯串绕到最后一圈时，才发现每个人都在等同一颗星亮起来。', 'On the last loop of lights we realised everyone was waiting for the same star to light up.', 'ตอนพันไฟรอบสุดท้าย ถึงได้รู้ว่าทุกคนรอดาวดวงเดียวกันสว่างขึ้น', 0.2),
+  p(15, 'Emma', 'hot-chocolate', '玻璃起雾，杯子烫手。窗外越冷，越舍不得离开这张小桌。', 'Fogged glass, a cup too hot to hold. The colder it got outside, the less we wanted to leave this little table.', 'กระจกเป็นฝ้า แก้วร้อนจนจับไม่ได้ ข้างนอกยิ่งหนาว ยิ่งไม่อยากลุกจากโต๊ะตัวเล็กนี้', 0.8),
+  p(16, '阿杰', 'snow-cabin', '一路上只有雪落的声音。直到远远看见窗里的一点暖光。', 'All the way there was only the sound of falling snow, until we saw a small warm light in a window far away.', 'ตลอดทางมีแต่เสียงหิมะตก จนกระทั่งเห็นแสงอุ่น ๆ จากหน้าต่างอยู่ไกล ๆ', 1.6),
+  p(17, 'Nok', 'warm-window', '那扇橱窗我们经过了很多次，冬夜里才第一次停下来看。', 'We had walked past that shop window many times; only on a winter night did we finally stop to look.', 'เราเดินผ่านหน้าร้านนั้นหลายครั้ง แต่เพิ่งได้หยุดมองครั้งแรกในคืนฤดูหนาว', 2.2),
+  p(18, '橙子', 'christmas-gifts', '蝴蝶结有些歪，纸上留着折痕。拆开之前，先猜猜是谁包的。', 'The bow is a little crooked and the paper still has creases. Before you open it, guess who wrapped it.', 'โบว์เบี้ยวนิดหน่อย กระดาษยังมีรอยพับ ก่อนแกะ ลองทายดูสิว่าใครห่อ', 3.2),
   w(1, 'Ming', 'zh', '祝大家圣诞快乐，万事胜意！', '祝大家圣诞快乐，万事胜意！', 'Merry Christmas to everyone, may all go well!', 'สุขสันต์วันคริสต์มาสทุกคน ขอให้สมหวังทุกประการ!', 'gold_bell', 0.1),
   w(2, 'Emma', 'en', 'May your days be merry and bright! 🎄', '愿你的每一天都快乐而明亮！🎄', 'May your days be merry and bright! 🎄', 'ขอให้ทุกวันของคุณสดใสและมีความสุข! 🎄', 'red_ball', 0.3),
   w(3, 'น้องฟ้า', 'th', 'ขอให้ปีหน้าสุขภาพแข็งแรง มีความสุขมาก ๆ นะ', '愿你明年身体健康，非常幸福！', 'Wishing you good health and lots of happiness next year!', 'ขอให้ปีหน้าสุขภาพแข็งแรง มีความสุขมาก ๆ นะ', 'glowing_star', 0.6),

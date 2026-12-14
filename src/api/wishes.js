@@ -3,8 +3,10 @@
  * Netlify Functions backend is unreachable — e.g. running plain `vite` locally.
  */
 import { DEMO_WISHES } from './demoWishes.js';
+import { compressPhoto, blobToDataUrl } from '../photo/compress.js';
 
 const API = '/api/wishes';
+const UPLOAD_API = '/api/upload';
 const LOCAL_KEY = 'wishtree.localWishes';
 
 function localWishes() {
@@ -12,6 +14,21 @@ function localWishes() {
     return JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]');
   } catch {
     return [];
+  }
+}
+
+/** localStorage is ~5 MB: drop the oldest local photos first if it is full. */
+function saveLocal(wish) {
+  let list = [wish, ...localWishes()].slice(0, 50);
+  for (let i = 0; i < 50; i++) {
+    try {
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(list));
+      return;
+    } catch {
+      const idx = list.findLastIndex((w, j) => j > 0 && w.photo);
+      if (idx < 0) return;
+      list = list.filter((_, j) => j !== idx);
+    }
   }
 }
 
@@ -38,14 +55,38 @@ export async function fetchWishes() {
   }
 }
 
+/**
+ * Upload a (compressed) photo to picui via /api/upload.
+ * @returns {Promise<{ url, sig, key, src, demo: boolean }>}
+ */
+export async function uploadPhoto(blob) {
+  let res;
+  try {
+    res = await fetch(UPLOAD_API, { method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg', Accept: 'application/json' }, body: blob });
+  } catch {
+    throw new ApiError('network', 0);
+  }
+  const type = res.headers.get('content-type') || '';
+  // No functions running (vite only) → demo mode: keep a small copy inside this browser
+  if (!type.includes('application/json') && (res.status === 404 || res.status === 405 || res.ok)) {
+    const small = await compressPhoto(new File([blob], 'p.jpg', { type: blob.type || 'image/jpeg' }), { maxEdge: 640 });
+    return { src: await blobToDataUrl(small.blob), demo: true };
+  }
+  const data = await res.json().catch(() => ({}));
+  if (res.ok) return { ...data, demo: false };
+  if (res.status === 429) throw new ApiError('rate_limited', 429);
+  if (res.status === 413 || res.status === 415) throw new ApiError('photo_invalid', res.status);
+  throw new ApiError('upload_failed', res.status);
+}
+
 /** @returns {Promise<{ wish: any, demo: boolean }>} */
-export async function createWish({ nickname, message, ornamentType, website = '' }) {
+export async function createWish({ nickname, message, ornamentType, photo = null, website = '' }) {
   let res;
   try {
     res = await fetch(API, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ nickname, message, ornamentType, website }),
+      body: JSON.stringify({ nickname, message, ornamentType, website, ...(photo && !photo.demo ? { photo: { url: photo.url, sig: photo.sig, key: photo.key } } : {}) }),
     });
   } catch {
     throw new ApiError('network', 0);
@@ -60,9 +101,10 @@ export async function createWish({ nickname, message, ornamentType, website = ''
       originalLang: 'other',
       content: { original: message, zh: message, en: message, th: message },
       ornamentType,
+      ...(photo?.src ? { photo: { src: photo.src } } : {}),
       createdAt: new Date().toISOString(),
     };
-    localStorage.setItem(LOCAL_KEY, JSON.stringify([wish, ...localWishes()].slice(0, 50)));
+    saveLocal(wish);
     return { wish, demo: true };
   }
 

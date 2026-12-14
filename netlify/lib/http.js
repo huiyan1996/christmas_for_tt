@@ -1,3 +1,5 @@
+import { photoProxyPath } from './photo.js';
+
 export const JSON_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Access-Control-Allow-Origin': '*',
@@ -14,7 +16,7 @@ export function preflight() {
   return { statusCode: 204, headers: JSON_HEADERS, body: '' };
 }
 
-/** Serialise a wish document for the public API (never leak ipHash). */
+/** Serialise a wish document for the public API (never leak ipHash; photos only via the proxy). */
 export function toPublicWish(doc) {
   return {
     _id: String(doc._id),
@@ -22,6 +24,7 @@ export function toPublicWish(doc) {
     originalLang: doc.originalLang,
     content: doc.content,
     ornamentType: doc.ornamentType,
+    ...(doc.photo?.url ? { photo: { src: photoProxyPath(doc.photo.url) } } : {}),
     createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : doc.createdAt,
   };
 }

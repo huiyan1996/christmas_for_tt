@@ -1,18 +1,29 @@
+/* "Winter Keepsakes" theme: deep pine green, ivory and antique gold */
+@font-face {
+  font-family: 'Winter Serif';
+  src: url('/fonts/winter-serif.woff') format('woff');
+  font-display: swap;
+}
+
 :root {
-  --bg: #050b1f;
-  --glass: rgba(14, 24, 52, 0.55);
-  --glass-strong: rgba(14, 24, 52, 0.78);
-  --glass-border: rgba(255, 255, 255, 0.14);
-  --text: #f4f1ea;
-  --text-dim: rgba(244, 241, 234, 0.68);
-  --gold: #ffd34d;
-  --gold-2: #f5b82e;
-  --red: #e0283c;
-  --green: #1f9d55;
+  color-scheme: dark;
+  --bg: #001711;
+  --glass: rgba(6, 26, 19, 0.72);
+  --glass-strong: rgba(8, 30, 22, 0.94);
+  --glass-border: rgba(214, 195, 151, 0.22);
+  --line: rgba(214, 195, 151, 0.22);
+  --text: #f3eee1;
+  --text-dim: rgba(243, 238, 225, 0.66);
+  --gold: #eac982;
+  --gold-2: #d7a85d;
+  --red: #c7563f;
+  --green: #2f8056;
   --radius: 18px;
   --shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
-  --font: 'Noto Sans SC', 'Noto Sans Thai', 'PingFang SC', 'Microsoft YaHei', 'Leelawadee UI', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Mountains of Christmas', 'Noto Serif SC', Georgia, serif;
+  --ease: cubic-bezier(.22, .8, .24, 1);
+  --font: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans Thai', 'Leelawadee UI', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --serif: 'Winter Serif', 'Noto Serif SC', 'Songti SC', 'Noto Serif Thai', Georgia, serif;
+  --font-display: var(--serif);
 }
 
 * { box-sizing: border-box; }
@@ -25,7 +36,8 @@ body {
   overflow: hidden;
   overscroll-behavior: none;
 }
-button, input, textarea { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
+::selection { background: rgba(234, 201, 130, 0.35); }
 button { cursor: pointer; }
 a { color: inherit; }
 
@@ -45,22 +57,15 @@ a { color: inherit; }
   transition: transform .15s ease, background .2s ease, box-shadow .2s ease, opacity .2s;
   white-space: nowrap; text-decoration: none; font-size: 14px;
 }
-.btn:hover { background: rgba(255, 255, 255, 0.16); }
+.btn:hover { background: rgba(234, 201, 130, 0.12); border-color: rgba(234, 201, 130, 0.45); }
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
-.btn-primary {
-  background: linear-gradient(135deg, #ff5b5b, #c8102e);
-  border-color: rgba(255, 180, 180, 0.35);
-  box-shadow: 0 8px 24px rgba(200, 16, 46, 0.4);
-  font-weight: 600;
+.btn-primary, .btn-gold {
+  background: linear-gradient(115deg, #f1d79b, #d7a85d);
+  color: #1a2115; border-color: #efd799; font-weight: 650; letter-spacing: .04em;
+  box-shadow: 0 4px 25px rgba(223, 178, 103, 0.22), inset 0 1px rgba(255, 243, 205, 0.4);
 }
-.btn-primary:hover { background: linear-gradient(135deg, #ff6d6d, #d81b3a); }
-.btn-gold {
-  background: linear-gradient(135deg, #ffe082, #f5b82e);
-  color: #3a2500; border-color: rgba(255, 230, 150, 0.6); font-weight: 700;
-  box-shadow: 0 8px 24px rgba(245, 184, 46, 0.35);
-}
-.btn-gold:hover { background: linear-gradient(135deg, #ffe89a, #ffc63f); }
+.btn-primary:hover, .btn-gold:hover { background: #f3d89c; box-shadow: 0 8px 31px rgba(223, 178, 103, 0.36); }
 .btn-icon { width: 40px; height: 40px; padding: 0; border-radius: 50%; }
 
 .fade-enter-active, .fade-leave-active { transition: opacity .35s ease; }

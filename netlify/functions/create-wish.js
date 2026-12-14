@@ -1,6 +1,7 @@
 /**
  * POST /api/wishes  (also /api/create-wish)
- * Body: { nickname, message, ornamentType, website? (honeypot) }
+ * Body: { nickname, message, ornamentType, photo?: { url, sig, key }, website? (honeypot) }
+ *   ornamentType 'polaroid' needs a photo signed by /api/upload.
  *
  * Flow: validate + sanitise → rate-limit → auto-translate (zh/en/th) → insert → 201
  */
@@ -44,7 +45,7 @@ export const handler = async (event, context) => {
 
   const check = validateWishInput(body);
   if (!check.ok) return json(400, { error: 'validation_failed', fields: check.errors });
-  const { nickname, message, ornamentType } = check.value;
+  const { nickname, message, ornamentType, photo } = check.value;
 
   try {
     const col = await getWishesCollection();
@@ -67,6 +68,7 @@ export const handler = async (event, context) => {
       originalLang,
       content,
       ornamentType,
+      ...(photo ? { photo } : {}),
       translationStatus,
       ipHash,
       createdAt: new Date(),

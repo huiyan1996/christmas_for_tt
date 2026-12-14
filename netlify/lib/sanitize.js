@@ -7,6 +7,8 @@
  *  2. The Vue front-end only renders wish text through `{{ }}` interpolation
  *     (textContent, auto-escaped) — never v-html.
  */
+import { verifyPhotoUrl } from './photo.js';
+
 export const ORNAMENT_TYPES = [
   'gold_bell',
   'red_ball',
@@ -15,6 +17,8 @@ export const ORNAMENT_TYPES = [
   'candy_cane',
   'snowflake',
 ];
+/** A wish with a photo hangs as a polaroid instead of a prop ornament. */
+export const POLAROID = 'polaroid';
 
 // message: no visible limit; 10 000 code points is only an anti-abuse safety cap
 export const LIMITS = { nickname: 24, message: 10000 };
@@ -39,7 +43,7 @@ export function cleanText(input, maxLen) {
 }
 
 /**
- * @returns {{ ok: true, value: {nickname, message, ornamentType} } | { ok: false, errors: Record<string,string> }}
+ * @returns {{ ok: true, value: {nickname, message, ornamentType, photo?} } | { ok: false, errors: Record<string,string> }}
  */
 export function validateWishInput(body) {
   const errors = {};
@@ -56,13 +60,19 @@ export function validateWishInput(body) {
 
   if (!nickname) errors.nickname = errors.nickname || 'required';
   if (!message || Array.from(message).length < 2) errors.message = errors.message || 'required';
-  if (!ORNAMENT_TYPES.includes(ornamentType)) errors.ornamentType = 'invalid';
+  let photo = null;
+  if (ornamentType === POLAROID) {
+    // the URL must come from our own /api/upload (signed), never from the client directly
+    const p = body.photo && typeof body.photo === 'object' ? body.photo : {};
+    if (!verifyPhotoUrl(p.url, p.sig)) errors.photo = 'invalid';
+    else photo = { url: p.url, key: typeof p.key === 'string' && /^[\w-]{1,64}$/.test(p.key) ? p.key : null };
+  } else if (!ORNAMENT_TYPES.includes(ornamentType)) errors.ornamentType = 'invalid';
 
   // Honeypot field: real users never fill it (hidden input on the form)
   if (typeof body.website === 'string' && body.website.trim() !== '') errors.body = 'spam';
 
   if (Object.keys(errors).length) return { ok: false, errors };
-  return { ok: true, value: { nickname, message, ornamentType } };
+  return { ok: true, value: { nickname, message, ornamentType, ...(photo ? { photo } : {}) } };
 }
 
 const LANG_CODES = ['zh', 'en', 'th', 'other'];
@@ -83,8 +93,9 @@ export function validateAdminEdit(body) {
   const nickname = cleanText(rawNick, LIMITS.nickname).replace(/\n/g, ' ');
   if (!nickname) errors.nickname = errors.nickname || 'required';
 
+  // a polaroid stays a polaroid (admin.js checks it against the stored document)
   const ornamentType = str(body.ornamentType);
-  if (!ORNAMENT_TYPES.includes(ornamentType)) errors.ornamentType = 'invalid';
+  if (!ORNAMENT_TYPES.includes(ornamentType) && ornamentType !== POLAROID) errors.ornamentType = 'invalid';
 
   const originalLang = LANG_CODES.includes(body.originalLang) ? body.originalLang : 'other';
 

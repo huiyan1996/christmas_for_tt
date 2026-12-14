@@ -2,8 +2,8 @@
 
 Vue 3 + Vite · Three.js (bloom / particles) · MediaPipe HandLandmarker · Netlify Functions · MongoDB Atlas · 中 / EN / ไทย
 
-- **`/`**: a full-screen 3D tree. Every wish hangs on it as an ornament. You control the tree with mouse, touch or **hand gestures**.
-- **`/submit`**: a wish form. The server translates each wish into Chinese, English and Thai automatically, then stores it in MongoDB.
+- **`/`**: a full-screen 3D particle tree ("Winter Keepsakes" design). Every wish hangs on it, either as a **polaroid** (a wish with a photo) or as a **3D ornament**. Click empty space and the tree swirls apart into rings of light; click again and it gathers back. Click a polaroid or ornament and it flies to the front with the wish beside it. You control the tree with mouse, touch or **hand gestures**.
+- **`/submit`**: a wish form. Choose a polaroid (upload a photo) or an ornament. Photos are compressed in the browser and uploaded to [picui.cn](https://picui.cn/page/api-docs.html). The server translates each wish into Chinese, English and Thai automatically, then stores it in MongoDB.
 
 ---
 
@@ -22,11 +22,14 @@ christmas_project_tt/
 │   ├── functions/
 │   │   ├── wishes.js               # /api/wishes  → GET / POST dispatcher
 │   │   ├── get-wishes.js           # GET  list wishes
-│   │   └── create-wish.js          # POST validate → rate-limit → translate → insert
+│   │   ├── create-wish.js          # POST validate → rate-limit → translate → insert
+│   │   ├── upload.js               # POST /api/upload  photo → picui.cn, returns a signed URL
+│   │   └── photo.js                # GET  /api/photo   same-origin proxy for polaroid pictures
 │   └── lib/
 │       ├── db.js                   # cached MongoClient (serverless connection reuse)
 │       ├── translate.js            # Google gtx → MyMemory → original (graceful fallback)
 │       ├── sanitize.js             # validation, XSS stripping, honeypot
+│       ├── photo.js                # picui upload/delete, URL signing, image sniffing
 │       └── http.js                 # JSON/CORS helpers, public serialiser
 └── src/
     ├── main.js · App.vue · constants.js
@@ -37,9 +40,11 @@ christmas_project_tt/
     │   ├── geometry.js             # pinch / fist / palm
     │   └── GestureController.js    # MediaPipe init, loop, state machine, cooldown
     ├── three/
-    │   ├── ChristmasScene.js       # tree, star, snow, bloom, golden-angle layout, input fusion
+    │   ├── KeepsakeTree.js         # scene: wish layout (polaroids + ornaments), tree ⇄ rings, focus, camera, input
+    │   ├── treeParts.js            # particle needles, bead lights, garland, baubles, gifts, star, selective bloom
     │   └── ornaments.js            # 6 ornament types, shared geometry/material
-    ├── components/                 # AppHeader, GesturePanel, WishModal, OrnamentIcon, SnowBackground
+    ├── photo/compress.js           # in-browser photo resize / re-encode before upload
+    ├── components/                 # AppHeader, GesturePanel, FocusMemo, OrnamentIcon, SnowBackground
     └── views/                      # TreeView.vue, SubmitView.vue
 ```
 
@@ -49,10 +54,12 @@ christmas_project_tt/
 |---|---|---|
 | Left-drag / one-finger swipe | Rotate the tree (with inertia) | – |
 | Wheel / two-finger pinch | Zoom | – |
-| Click / tap an ornament | Open its wish card | Opens the clicked one |
+| Click / tap a polaroid or ornament | It flies to the front, the wish shows beside it | Opens the clicked one |
+| Click / tap empty space, `Space`, or the 展开 / 合拢 button | Spread the tree into rings / gather it back | Back to the tree |
 | `←` `→` `Esc` | – | Previous / next / close |
 | 🖐️ Open palm held on the left / right of the camera frame | Tree keeps spinning that way (further out = faster); a quick wave also flicks it | – |
-| 🤏 Thumb + index pinch | Open the ornament nearest the **centre crosshair** | – |
+| 🤏 Thumb + index pinch | Open the item nearest the **centre crosshair** | – |
+| ✊ Fist held for ~0.5 s | Spread / gather the tree | Back to the tree |
 
 Safeguards against false triggers:
 - A pinch has a **900 ms cooldown**.
@@ -73,7 +80,7 @@ npm i -g netlify-cli        # once
 npm run dev                 # netlify dev → http://localhost:8888 (Vite + Functions together)
 ```
 
-To work on the frontend only, run `npm run dev:vite` (http://localhost:5173). Without the API, the app switches to **demo mode**: it shows 12 sample wishes, and new wishes are saved only in that browser's localStorage, untranslated.
+To work on the frontend only, run `npm run dev:vite` (http://localhost:5173). Without the API, the app switches to **demo mode**: it shows 18 sample wishes (6 of them polaroids), and new wishes are saved only in that browser's localStorage, untranslated; photos are kept there as small data URLs instead of being uploaded.
 
 > The camera needs a **secure context**: `localhost` or HTTPS. To test gestures on a phone, use the deployed HTTPS site.
 
@@ -99,6 +106,9 @@ To work on the frontend only, run `npm run dev:vite` (http://localhost:5173). Wi
 | `MONGODB_DB` | `christmas` | optional |
 | `MONGODB_COLLECTION` | `wishes` | optional |
 | `IP_HASH_SALT` | any random string (used by the rate limiter) | recommended |
+| `PICUI_TOKEN` | picui.cn API token (user centre). Without it, photos are guest uploads | recommended |
+| `PICUI_STRATEGY_ID` / `PICUI_ALBUM_ID` | picui storage strategy / album | optional |
+| `PHOTO_SIGNING_SECRET` | key that signs photo URLs (default: derived from `IP_HASH_SALT` + `MONGODB_URI`; changing it breaks existing photos) | optional |
 
 4. Deploy. Then check `https://<site>.netlify.app/api/wishes`; it should return `{"wishes":[],"count":0}`.
 
@@ -115,21 +125,32 @@ netlify deploy --build --prod
 | Method | Path | Body / Query | Response |
 |---|---|---|---|
 | `GET` | `/api/wishes` | `?limit=300` (max 500) | `200 { wishes: Wish[], count }` |
-| `POST` | `/api/wishes` | `{ nickname ≤24, message ≤200, ornamentType }` | `201 { wish }` · `400 { fields }` · `429` |
+| `POST` | `/api/wishes` | `{ nickname ≤24, message, ornamentType, photo? }` | `201 { wish }` · `400 { fields }` · `429` |
+| `POST` | `/api/upload` | raw image bytes (JPEG / PNG / WebP / GIF, ≤ 4 MB) | `201 { url, key, sig, src }` · `413` · `415` · `429` |
+| `GET` | `/api/photo` | `?u=<picui url>&s=<signature>` | the image (immutable, CDN-cached) · `403` |
 
-`ornamentType` must be one of: `gold_bell`, `red_ball`, `glowing_star`, `gingerbread`, `candy_cane`, `snowflake`.
+`ornamentType` must be one of: `gold_bell`, `red_ball`, `glowing_star`, `gingerbread`, `candy_cane`, `snowflake`, or `polaroid`. A `polaroid` needs `photo: { url, sig, key }` exactly as `/api/upload` returned it.
+
+**How photos work**
+1. The browser shrinks the photo (long edge ≤ 1280 px, JPEG, usually 150–400 KB) and posts it to `/api/upload`.
+2. The function checks the bytes really are an image, rate-limits (10 uploads per IP per 10 minutes), forwards it to `https://picui.cn/api/v1/upload` with `PICUI_TOKEN`, and signs the returned URL with an HMAC.
+3. `create-wish` only accepts a photo whose signature checks out, so nobody can hang an arbitrary URL on the tree.
+4. picui sends no CORS headers, and WebGL cannot draw cross-origin pictures without them, so the tree loads every photo through `/api/photo` (same origin). That proxy only fetches signed URLs and is cached by the browser and Netlify's CDN.
+5. Deleting a polaroid wish in `/admin` also deletes its picui image (only when `PICUI_TOKEN` is set and owns that image).
+
+Photos on picui are public: anyone with the link can see them.
 
 Stored document:
 ```json
 {
   "_id": "…", "nickname": "Ming", "originalLang": "zh",
   "content": { "original": "祝大家圣诞快乐，万事胜意！", "zh": "…", "en": "…", "th": "…" },
-  "ornamentType": "gold_bell", "createdAt": "2026-12-14T15:00:00Z",
+  "ornamentType": "polaroid", "photo": { "url": "https://…", "key": "…" }, "createdAt": "2026-12-14T15:00:00Z",
   "translationStatus": { "en": "google", "zh": "original", "th": "google" },
   "ipHash": "…"
 }
 ```
-The API never returns `translationStatus` or `ipHash`.
+The API never returns `translationStatus` or `ipHash`, and returns photos only as `photo.src` (the `/api/photo` proxy path).
 
 Security:
 - Input is cleaned on the server: tags, `<>` and backticks, `javascript:`, control and bidi characters are stripped, lengths are enforced, and `ornamentType` must be on the allow-list.

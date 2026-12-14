@@ -19,8 +19,12 @@ const musicTitle = computed(() =>
 <template>
   <header class="app-header">
     <RouterLink to="/" class="brand">
-      <span class="brand-star">★</span>
-      <span class="brand-text">{{ t('brand') }}</span>
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3l-5 7h3l-4 5h4l-3 4h10l-3-4h4l-4-5h3z" /><path d="M12 19v2.5" />
+        </svg>
+      </span>
+      <span class="brand-text">{{ t('brand') }}<small>WINTER KEEPSAKES</small></span>
     </RouterLink>
 
     <nav class="nav glass">
@@ -68,24 +72,26 @@ const musicTitle = computed(() =>
   padding: 14px 18px; pointer-events: none;
 }
 .app-header > * { pointer-events: auto; }
-.brand { display: flex; align-items: center; gap: 8px; text-decoration: none; margin-right: auto; }
-.brand-star { color: var(--gold); font-size: 26px; text-shadow: 0 0 18px rgba(255, 211, 77, .9); animation: twinkle 2.4s ease-in-out infinite; }
-.brand-text {
-  font-family: var(--font-display); font-size: 24px; font-weight: 700; letter-spacing: .5px;
-  background: linear-gradient(90deg, #fff6d6, #ffd34d, #fff6d6); -webkit-background-clip: text; background-clip: text; color: transparent;
+.brand { display: flex; align-items: center; gap: 13px; text-decoration: none; margin-right: auto; color: #f1e4c6; }
+.brand-mark {
+  display: grid; place-items: center; width: 36px; aspect-ratio: 1; margin-inline: 5px 4px; transform: rotate(45deg);
+  border-radius: 9px; border: 1px solid rgba(216, 185, 120, .46); color: var(--gold); background: rgba(207, 175, 103, .08);
 }
+.brand-mark svg { width: 19px; height: 19px; transform: rotate(-45deg); }
+.brand-text { font-family: var(--serif); font-size: 16px; letter-spacing: .12em; line-height: 1.1; }
+.brand-text small { display: block; margin-top: 4px; color: #bca981; font: 9px/1.1 system-ui, sans-serif; letter-spacing: .21em; }
 .nav { display: flex; padding: 4px; border-radius: 999px; gap: 2px; }
 .nav-link { padding: 7px 14px; border-radius: 999px; text-decoration: none; font-size: 14px; color: var(--text-dim); transition: .2s; }
 .nav-link:hover { color: var(--text); }
-.nav-link.active { background: rgba(255, 255, 255, .14); color: var(--text); }
+.nav-link.active { background: rgba(234, 201, 130, .16); color: #fae6b7; }
 .quality { display: flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 999px; font-size: 13px; color: var(--text-dim); border: 1px solid var(--glass-border); }
 .quality:hover { color: var(--text); }
-.quality.low { color: #9ff0c0; }
+.quality.low { color: #a9d8b8; }
 .music { display: flex; align-items: center; border-radius: 999px; border: 1px solid var(--glass-border); overflow: hidden; }
 .music button { border: 0; background: transparent; color: var(--text-dim); font-size: 13px; }
 .music button:hover { color: var(--text); }
 .m-toggle { display: flex; align-items: center; gap: 8px; padding: 8px 13px; max-width: 220px; }
-.music.on .m-toggle { color: #ffe9a8; }
+.music.on .m-toggle { color: #fae6b7; }
 .m-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-next { padding: 8px 11px 8px 6px; font-size: 12px; }
 .m-off { font-size: 14px; }
@@ -99,8 +105,7 @@ const musicTitle = computed(() =>
 @keyframes eq { 0%, 100% { height: 4px; } 50% { height: 14px; } }
 .lang { display: flex; padding: 4px; border-radius: 999px; }
 .lang button { border: 0; background: transparent; padding: 6px 11px; border-radius: 999px; font-size: 13px; color: var(--text-dim); }
-.lang button.active { background: linear-gradient(135deg, #ffe082, #f5b82e); color: #3a2500; font-weight: 700; }
-@keyframes twinkle { 50% { opacity: .65; transform: scale(.9) rotate(20deg); } }
+.lang button.active { background: rgba(234, 201, 130, .18); color: #fae6b7; box-shadow: inset 0 0 0 1px rgba(234, 201, 130, .46); }
 @media (max-width: 640px) {
   .app-header { padding: 10px; gap: 6px; flex-wrap: wrap; }
   .brand-text { display: none; }
