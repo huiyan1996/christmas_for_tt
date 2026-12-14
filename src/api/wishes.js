@@ -109,7 +109,7 @@ export async function createWish({ nickname, message, ornamentType, photo = null
   }
 
   const data = await res.json().catch(() => ({}));
-  if (res.ok) return { wish: data.wish, demo: false };
+  if (res.ok) return { wish: data.wish, demo: false, pending: !!data.pending };
   if (res.status === 429) throw new ApiError('rate_limited', 429);
   if (res.status === 400) throw new ApiError('validation', 400, data.fields || {});
   throw new ApiError('server', res.status);

@@ -124,8 +124,8 @@ netlify deploy --build --prod
 
 | Method | Path | Body / Query | Response |
 |---|---|---|---|
-| `GET` | `/api/wishes` | `?limit=300` (max 500) | `200 { wishes: Wish[], count }` |
-| `POST` | `/api/wishes` | `{ nickname ≤24, message, ornamentType, photo? }` | `201 { wish }` · `400 { fields }` · `429` |
+| `GET` | `/api/wishes` | `?limit=300` (max 500) | `200 { wishes: Wish[], count }`: approved wishes only |
+| `POST` | `/api/wishes` | `{ nickname ≤24, message, ornamentType, photo? }` | `201 { wish, pending: true }` · `400 { fields }` · `429` |
 | `POST` | `/api/upload` | raw image bytes (JPEG / PNG / WebP / GIF, ≤ 4 MB) | `201 { url, key, sig, src }` · `413` · `415` · `429` |
 | `GET` | `/api/photo` | `?u=<picui url>&s=<signature>` | the image (immutable, CDN-cached) · `403` |
 
@@ -184,7 +184,8 @@ A wish manager lives at **`/admin`**. It is not linked from the menu, so open it
   - 10 wrong passwords from one IP lock that IP out for 15 minutes.
   - Changing `ADMIN_PASSWORD` signs out every session.
   - Admin responses are never cached or indexed.
-- **API:** `/api/admin`, handled by `netlify/functions/admin.js`. Every call except `?action=login` needs `Authorization: Bearer <token>`.
+- **Review:** new wishes are saved with `status: 'pending'` and stay off the tree until an admin approves them on `/admin` (the 待审核 tab). Approved wishes can be taken down again. Older wishes without a `status` count as approved.
+- **API:** `/api/admin`, handled by `netlify/functions/admin.js`. Review: `GET ?status=pending|approved`, `POST ?action=moderate { ids, status: 'approved'|'pending' }`. Every call except `?action=login` needs `Authorization: Bearer <token>`.
 
 ## 9. 背景音乐 / Background music
 

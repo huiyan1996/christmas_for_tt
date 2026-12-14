@@ -2,7 +2,9 @@
  * /api/admin — wish management (password protected).
  *
  *   POST   /api/admin?action=login      { password }            → { token, expiresAt }
- *   GET    /api/admin?page=1&pageSize=50&q=...                  → { items, total, page, pageSize }
+ *   GET    /api/admin?page=1&pageSize=50&q=...&status=pending|approved
+ *                                                               → { items, total, page, pageSize, pendingCount }
+ *   POST   /api/admin?action=moderate  { ids, status }        → { updated }   status: 'approved' | 'pending'
  *   PATCH  /api/admin?id=<id>           { nickname, ornamentType, originalLang, content{original,zh,en,th} }
  *                                       (a polaroid stays a polaroid; a prop cannot become one)
  *   DELETE /api/admin                   { ids: [...] }          → { deleted }
@@ -65,6 +67,7 @@ function toAdminWish(doc) {
     originalLang: doc.originalLang,
     content: doc.content || {},
     translationStatus: doc.translationStatus || null,
+    status: doc.status === 'pending' ? 'pending' : 'approved',
   };
 }
 
@@ -100,16 +103,19 @@ async function list(event) {
   const q = typeof qs.q === 'string' ? qs.q.trim().slice(0, 100) : '';
 
   const filter = {};
+  if (qs.status === 'pending') filter.status = 'pending';
+  else if (qs.status === 'approved') filter.status = { $ne: 'pending' };
   if (q) {
     const re = { $regex: escapeRegex(q), $options: 'i' };
     filter.$or = [{ nickname: re }, { 'content.original': re }, { 'content.zh': re }, { 'content.en': re }, { 'content.th': re }];
   }
   const col = await getWishesCollection();
-  const [total, docs] = await Promise.all([
+  const [total, docs, pendingCount] = await Promise.all([
     col.countDocuments(filter),
     col.find(filter, { projection: { ipHash: 0 } }).sort({ createdAt: -1 }).skip((page - 1) * pageSize).limit(pageSize).toArray(),
+    col.countDocuments({ status: 'pending' }),
   ]);
-  return reply(200, { items: docs.map(toAdminWish), total, page, pageSize });
+  return reply(200, { items: docs.map(toAdminWish), total, page, pageSize, pendingCount });
 }
 
 /* ------------------------------------------------------------------ edit */
@@ -151,6 +157,21 @@ async function remove(event) {
   return reply(200, { deleted: res.deletedCount });
 }
 
+/* ------------------------------------------------------------------ approve / unpublish */
+async function moderate(event) {
+  const { value, error } = parseBody(event);
+  if (error) return error;
+  const ids = Array.isArray(value.ids) ? [...new Set(value.ids)] : [];
+  if (!ids.length || ids.length > MAX_BULK_DELETE || !ids.every(isId)) return reply(400, { error: 'invalid_ids' });
+  if (value.status !== 'approved' && value.status !== 'pending') return reply(400, { error: 'invalid_status' });
+  const col = await getWishesCollection();
+  const res = await col.updateMany(
+    { _id: { $in: ids.map((i) => new ObjectId(i)) } },
+    { $set: { status: value.status, reviewedAt: new Date() } }
+  );
+  return reply(200, { updated: res.modifiedCount });
+}
+
 /* ------------------------------------------------------------------ re-translate */
 async function retranslate(event) {
   const { value, error } = parseBody(event);
@@ -177,6 +198,7 @@ export const handler = async (event, context) => {
       case 'DELETE': return await remove(event);
       case 'POST':
         if (action === 'translate') return await retranslate(event);
+        if (action === 'moderate') return await moderate(event);
         return reply(400, { error: 'unknown_action' });
       default:
         return reply(405, { error: 'method_not_allowed' });

@@ -1,6 +1,7 @@
 /**
  * GET /api/wishes  (also /api/get-wishes)
  * Query: ?limit=300 (max 500)
+ * Only approved wishes (older documents without a status count as approved).
  */
 import { getWishesCollection } from '../lib/db.js';
 import { json, preflight, toPublicWish } from '../lib/http.js';
@@ -17,7 +18,7 @@ export const handler = async (event, context) => {
   try {
     const col = await getWishesCollection();
     const docs = await col
-      .find({}, { projection: { ipHash: 0, translationStatus: 0 } })
+      .find({ status: { $ne: 'pending' } }, { projection: { ipHash: 0, translationStatus: 0, status: 0 } })
       .sort({ createdAt: -1 })
       .limit(limit)
       .toArray();

@@ -64,4 +64,5 @@ export async function login(password) {
 export const listWishes = (params) => call('GET', { query: params });
 export const updateWish = (id, data) => call('PATCH', { query: { id }, body: data }).then((r) => r.wish);
 export const deleteWishes = (ids) => call('DELETE', { body: { ids } }).then((r) => r.deleted);
+export const moderateWishes = (ids, status) => call('POST', { query: { action: 'moderate' }, body: { ids, status } }).then((r) => r.updated);
 export const retranslate = (text) => call('POST', { query: { action: 'translate' }, body: { text } });

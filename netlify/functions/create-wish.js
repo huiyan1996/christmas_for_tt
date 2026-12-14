@@ -3,7 +3,8 @@
  * Body: { nickname, message, ornamentType, photo?: { url, sig, key }, website? (honeypot) }
  *   ornamentType 'polaroid' needs a photo signed by /api/upload.
  *
- * Flow: validate + sanitise → rate-limit → auto-translate (zh/en/th) → insert → 201
+ * Flow: validate + sanitise → rate-limit → auto-translate (zh/en/th) → insert as 'pending' → 201
+ *   A new wish only appears on the public tree after an admin approves it (/api/admin).
  */
 import { createHash } from 'node:crypto';
 import { getWishesCollection } from '../lib/db.js';
@@ -70,13 +71,14 @@ export const handler = async (event, context) => {
       ornamentType,
       ...(photo ? { photo } : {}),
       translationStatus,
+      status: 'pending',
       ipHash,
       createdAt: new Date(),
     };
     const { insertedId } = await col.insertOne(doc);
     doc._id = insertedId;
 
-    return json(201, { wish: toPublicWish(doc) });
+    return json(201, { wish: toPublicWish(doc), pending: true });
   } catch (err) {
     console.error('[create-wish]', err);
     return json(500, { error: 'server_error', message: 'Failed to save wish' });

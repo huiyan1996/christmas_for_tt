@@ -101,7 +101,9 @@ async function submit() {
 }
 
 function viewMine() {
-  router.push({ path: '/', query: { wish: result.value.wish._id } });
+  // a wish waiting for review is not on the tree yet: just go back to the tree
+  if (result.value.pending) router.push('/');
+  else router.push({ path: '/', query: { wish: result.value.wish._id } });
 }
 function another() {
   result.value = null;
@@ -213,8 +215,8 @@ function another() {
           </div>
           <div v-else class="hanging"><OrnamentIcon :type="result.wish.ornamentType" :size="96" /></div>
           <div class="check">✓</div>
-          <h1>{{ t('submit.successTitle') }}</h1>
-          <p class="sub">{{ t('submit.successDesc') }}</p>
+          <h1>{{ result.pending ? t('submit.pendingTitle') : t('submit.successTitle') }}</h1>
+          <p class="sub">{{ result.pending ? t('submit.pendingDesc') : t('submit.successDesc') }}</p>
           <p v-if="result.demo" class="demo">{{ t('submit.demoSaved') }}</p>
 
           <div class="preview">
@@ -224,7 +226,7 @@ function another() {
           </div>
 
           <div class="actions">
-            <button class="btn btn-gold" @click="viewMine">{{ t('submit.viewMine') }}</button>
+            <button class="btn btn-gold" @click="viewMine">{{ result.pending ? t('submit.backToTree') : t('submit.viewMine') }}</button>
             <button class="btn" @click="another">{{ t('submit.another') }}</button>
           </div>
         </section>

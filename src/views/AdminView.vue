@@ -2,6 +2,7 @@
 /**
  * /admin — hidden wish manager (not linked from the menu).
  * Password login → paginated list with search, multi-select + bulk delete,
+ * review tabs (new wishes wait as 'pending' until approved onto the public tree),
  * per-row edit (everything except the submit date) and delete.
  * All wish text is rendered with {{ }} / v-model only (auto-escaped).
  */
@@ -9,7 +10,7 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from '../i18n/index.js';
 import OrnamentIcon from '../components/OrnamentIcon.vue';
 import { ORNAMENT_TYPES, ORNAMENT_COLORS, LIMITS, POLAROID } from '../constants.js';
-import { adminToken, login, logout, listWishes, updateWish, deleteWishes, retranslate, AdminError } from '../api/admin.js';
+import { adminToken, login, logout, listWishes, updateWish, deleteWishes, moderateWishes, retranslate, AdminError } from '../api/admin.js';
 
 const { t, locale } = useI18n();
 const errText = (e) => t('admin.err.' + (e instanceof AdminError ? e.code : 'server_error'));
@@ -46,6 +47,8 @@ const loading = ref(false);
 const listError = ref('');
 const selected = ref([]); // ids on the current page
 const expanded = ref(new Set());
+const statusTab = ref('pending'); // 'pending' | 'approved' | 'all'
+const pendingCount = ref(0);
 
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
 const allSelected = computed(() => items.value.length > 0 && selected.value.length === items.value.length);
@@ -55,9 +58,10 @@ async function load() {
   loading.value = true;
   listError.value = '';
   try {
-    const r = await listWishes({ page: page.value, pageSize, q: q.value.trim() });
+    const r = await listWishes({ page: page.value, pageSize, q: q.value.trim(), status: statusTab.value === 'all' ? '' : statusTab.value });
     items.value = r.items;
     total.value = r.total;
+    pendingCount.value = r.pendingCount || 0;
     if (!r.items.length && page.value > 1 && r.total > 0) { page.value = Math.ceil(r.total / pageSize); return load(); }
   } catch (e) {
     listError.value = errText(e);
@@ -72,6 +76,7 @@ watch(q, () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => { page.value = 1; selected.value = []; load(); }, 300);
 });
+watch(statusTab, () => { page.value = 1; selected.value = []; load(); });
 watch(page, () => { selected.value = []; expanded.value = new Set(); });
 watch(adminToken, (tok) => { if (tok) load(); });
 
@@ -134,6 +139,25 @@ async function removeIds(ids, confirmText) {
 }
 const deleteOne = (w) => removeIds([w._id], t('admin.confirmDelete', { name: w.nickname }));
 const deleteSelected = () => removeIds([...selected.value], t('admin.confirmDeleteMany', { n: selected.value.length }));
+
+/* ------------------------------------------------------------------ review */
+const moderating = ref(false);
+async function setStatus(ids, status) {
+  if (!ids.length || moderating.value) return;
+  moderating.value = true;
+  try {
+    const n = await moderateWishes(ids, status);
+    showToast(t(status === 'approved' ? 'admin.approvedN' : 'admin.unpublishedN', { n }));
+    selected.value = selected.value.filter((id) => !ids.includes(id));
+    await load();
+  } catch (e) {
+    showToast(errText(e), 'err');
+  } finally {
+    moderating.value = false;
+  }
+}
+const approveSelected = () => setStatus(items.value.filter((w) => selected.value.includes(w._id) && w.status === 'pending').map((w) => w._id), 'approved');
+const selectedPending = computed(() => items.value.filter((w) => selected.value.includes(w._id) && w.status === 'pending').length);
 
 /* ------------------------------------------------------------------ edit */
 const editing = ref(null); // the wish being edited (original object)
@@ -253,9 +277,19 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
+      <nav class="tabs" role="tablist">
+        <button v-for="k in ['pending', 'approved', 'all']" :key="k" role="tab" :aria-selected="statusTab === k" :class="{ active: statusTab === k }" @click="statusTab = k">
+          {{ t('admin.tab' + k[0].toUpperCase() + k.slice(1)) }}
+          <b v-if="k === 'pending' && pendingCount" class="badge">{{ pendingCount }}</b>
+        </button>
+      </nav>
+
       <div class="toolbar">
         <input v-model="q" class="search" type="search" :placeholder="t('admin.search')" />
         <span v-if="selected.length" class="sel">{{ t('admin.selected', { n: selected.length }) }}</span>
+        <button v-if="statusTab !== 'approved'" class="btn btn-gold" :disabled="!selectedPending || moderating" @click="approveSelected">
+          ✓ {{ t('admin.approveSelected') }}<template v-if="selectedPending"> ({{ selectedPending }})</template>
+        </button>
         <button class="btn btn-primary" :disabled="!selected.length || deleting" @click="deleteSelected">
           🗑 {{ t('admin.deleteSelected') }}<template v-if="selected.length"> ({{ selected.length }})</template>
         </button>
@@ -285,6 +319,7 @@ onBeforeUnmount(() => {
             <a v-if="w.photo" class="thumb" :href="w.photo.src" target="_blank" rel="noopener" :title="t('admin.photo')"><img :src="w.photo.src" alt="" loading="lazy" /></a>
             <OrnamentIcon v-else :type="w.ornamentType" :size="26" />
             <b>{{ w.nickname }}</b>
+            <em class="status" :class="w.status">{{ t(w.status === 'pending' ? 'admin.statusPending' : 'admin.statusApproved') }}</em>
           </span>
           <div class="msgs" :class="{ open: expanded.has(w._id) }">
             <p v-for="r in msgRows(w)" :key="r.k">
@@ -295,12 +330,14 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <span class="acts">
+            <button v-if="w.status === 'pending'" class="btn sm approve" :disabled="moderating" @click="setStatus([w._id], 'approved')">✓ {{ t('admin.approve') }}</button>
+            <button v-else class="btn sm" :disabled="moderating" @click="setStatus([w._id], 'pending')">↓ {{ t('admin.unpublish') }}</button>
             <button class="btn sm" @click="openEdit(w)">✎ {{ t('admin.edit') }}</button>
             <button class="btn sm danger" :disabled="deleting" @click="deleteOne(w)">🗑 {{ t('admin.delete') }}</button>
           </span>
         </div>
 
-        <p v-if="!loading && !items.length && !listError" class="empty">{{ q ? t('admin.noResults') : t('admin.empty') }}</p>
+        <p v-if="!loading && !items.length && !listError" class="empty">{{ q ? t('admin.noResults') : statusTab === 'pending' ? t('admin.emptyPending') : t('admin.empty') }}</p>
       </div>
 
       <nav v-if="pageCount > 1" class="pager">
@@ -429,7 +466,7 @@ textarea { resize: vertical; line-height: 1.55; }
 .table { border: 1px solid var(--glass-border); border-radius: 12px; overflow: hidden; transition: opacity .2s; }
 .table.busy { opacity: .55; pointer-events: none; }
 .row {
-  display: grid; grid-template-columns: 40px 150px 150px minmax(0, 1fr) 170px; gap: 12px; align-items: start;
+  display: grid; grid-template-columns: 40px 150px 170px minmax(0, 1fr) 230px; gap: 12px; align-items: start;
   padding: 12px 14px; border-top: 1px solid rgba(255, 255, 255, .07);
 }
 .row.head { border-top: 0; background: rgba(255, 255, 255, .06); font-size: 12.5px; font-weight: 700; color: var(--text-dim); align-items: center; }
@@ -441,7 +478,19 @@ textarea { resize: vertical; line-height: 1.55; }
 .date { font-size: 13px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .edited { display: block; font-style: normal; font-size: 11.5px; color: #8fd8ff; margin-top: 3px; }
 .name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.name { flex-wrap: wrap; }
 .name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status { font-style: normal; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.status.pending { color: #1d1606; background: #eac982; }
+.status.approved { color: #9fe0b8; background: rgba(120, 200, 150, .14); }
+.tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+.tabs button {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; font-size: 13.5px;
+  border: 1px solid var(--glass-border); background: transparent; color: var(--text-dim); cursor: pointer; transition: .2s;
+}
+.tabs button.active { color: var(--text); background: rgba(234, 201, 130, .16); border-color: rgba(234, 201, 130, .5); }
+.badge { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #e0574f; color: #fff; font-size: 11.5px; text-align: center; }
+.btn.sm.approve { color: #1d1606; background: linear-gradient(135deg, #f1d79a, #d7a85d); border-color: transparent; }
 .thumb { flex: 0 0 auto; display: block; width: 30px; height: 36px; padding: 2px 2px 6px; background: #a78452; border-radius: 2px; }
 .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .polaroid-note p { margin: 4px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; }
