@@ -9,6 +9,7 @@
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useI18n } from '../i18n/index.js';
 import { LIMITS } from '../constants.js';
+import { FRAMES, frameOf, frameStyle } from '../frames.js';
 import { adminToken, login, logout, listWishes, updateWish, deleteWishes, moderateWishes, retranslate, AdminError } from '../api/admin.js';
 
 const { t, locale } = useI18n();
@@ -160,7 +161,7 @@ const selectedPending = computed(() => items.value.filter((w) => selected.value.
 
 /* ------------------------------------------------------------------ edit */
 const editing = ref(null); // the wish being edited (original object)
-const form = reactive({ nickname: '', originalLang: 'zh', content: { original: '', zh: '', en: '', th: '' } });
+const form = reactive({ nickname: '', originalLang: 'zh', frame: 'gold', content: { original: '', zh: '', en: '', th: '' } });
 const formErrors = ref({});
 const saving = ref(false);
 const translating = ref(false);
@@ -175,6 +176,7 @@ function openEdit(w) {
   Object.assign(form, {
     nickname: w.nickname || '',
     originalLang: LANGS.includes(w.originalLang) ? w.originalLang : 'other',
+    frame: frameOf(w.frame).id,
     content: { original: '', zh: '', en: '', th: '', ...w.content },
   });
   snapshot = JSON.stringify(form);
@@ -314,7 +316,7 @@ onBeforeUnmount(() => {
             <em v-if="w.updatedAt" class="edited" :title="dateFmt(w.updatedAt)">✎ {{ t('admin.edited') }}</em>
           </span>
           <span class="name">
-            <a v-if="w.photo" class="thumb" :href="w.photo.src" target="_blank" rel="noopener" :title="t('admin.photo')"><img :src="w.photo.src" alt="" loading="lazy" /></a>
+            <a v-if="w.photo" class="thumb" :style="frameStyle(w.frame)" :href="w.photo.src" target="_blank" rel="noopener" :title="t('admin.photo')"><img :src="w.photo.src" alt="" loading="lazy" /></a>
             <span v-else class="thumb none" />
             <b>{{ w.nickname }}</b>
             <em class="status" :class="w.status">{{ t(w.status === 'pending' ? 'admin.statusPending' : 'admin.statusApproved') }}</em>
@@ -370,9 +372,17 @@ onBeforeUnmount(() => {
             </label>
           </div>
 
-          <div v-if="editing.photo" class="field polaroid-note">
-            <span>{{ t('admin.photo') }}</span>
-            <p><img :src="editing.photo.src" alt="" /></p>
+          <div class="field polaroid-note">
+            <span>{{ t('admin.photo') }} · {{ t('frames.admin') }}</span>
+            <p>
+              <span class="note-card" :style="frameStyle(form.frame)"><img v-if="editing.photo" :src="editing.photo.src" alt="" /></span>
+              <span class="frame-pick" role="radiogroup" :aria-label="t('frames.admin')">
+                <label v-for="f in FRAMES" :key="f.id" :class="{ on: form.frame === f.id }">
+                  <input v-model="form.frame" type="radio" name="frame" :value="f.id" class="sr-only" />
+                  <i :style="frameStyle(f.id)" />{{ t('frames.' + f.id) }}
+                </label>
+              </span>
+            </p>
           </div>
 
           <label class="field">
@@ -473,10 +483,17 @@ textarea { resize: vertical; line-height: 1.55; }
 .tabs button.active { color: var(--text); background: rgba(245, 215, 142, .16); border-color: rgba(245, 215, 142, .5); }
 .badge { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #e0574f; color: #fff; font-size: 11.5px; text-align: center; }
 .btn.sm.approve { color: #1d1606; background: linear-gradient(135deg, #f1d79a, #d7a85d); border-color: transparent; }
-.thumb { flex: 0 0 auto; display: block; width: 30px; height: 36px; padding: 2px 2px 6px; background: linear-gradient(142deg, #a8792a 0%, #e9c878 18%, #f6e2a6 32%, #c89a45 48%, #ecd08a 66%, #b88a36 82%, #d9b462 100%); border-radius: 2px; }
+.thumb { flex: 0 0 auto; display: block; width: 30px; height: 36px; padding: 2px 2px 6px; background: var(--frame-bg); border-radius: 2px; }
 .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .polaroid-note p { margin: 4px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.polaroid-note img { width: 90px; height: 120px; object-fit: cover; border: 3px solid #d9b462; border-radius: 2px; }
+.polaroid-note p { align-items: flex-start; gap: 16px; }
+.note-card { display: block; width: 90px; padding: 5px 5px 16px; border-radius: 2px; background: var(--frame-bg); box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
+.note-card img { display: block; width: 100%; height: 100px; object-fit: cover; }
+.frame-pick { display: flex; flex-direction: column; gap: 6px; }
+.frame-pick label { display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border-radius: 999px; cursor: pointer; font-size: 13px;
+  border: 1px solid var(--glass-border); color: var(--text-dim); }
+.frame-pick label.on { color: var(--text); border-color: var(--gold); background: rgba(245, 215, 142, .12); }
+.frame-pick i { width: 16px; height: 20px; border-radius: 2px; background: var(--frame-bg); }
 .msgs p { margin: 0 0 4px; display: flex; gap: 8px; font-size: 13.5px; line-height: 1.5; }
 .msgs i { flex: 0 0 38px; font-style: normal; font-size: 11px; font-weight: 700; color: var(--text-dim); padding-top: 2px; }
 .msgs i.orig { color: var(--gold); }

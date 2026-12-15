@@ -16,9 +16,10 @@ import { createHash } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import { getWishesCollection, getCollection } from '../lib/db.js';
 import { adminConfigured, checkPassword, issueToken, verifyToken, bearer } from '../lib/auth.js';
-import { validateAdminEdit, LIMITS } from '../lib/sanitize.js';
+import { validateAdminEdit, LIMITS, frameOf } from '../lib/sanitize.js';
 import { photoSrc, deleteFromPicui } from '../lib/photo.js';
 import { translateToAll } from '../lib/translate.js';
+import { fixNames } from '../lib/names.js';
 
 const MAX_BODY_BYTES = 256 * 1024;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -62,9 +63,10 @@ function toAdminWish(doc) {
     updatedAt: iso(doc.updatedAt),
     nickname: doc.nickname,
     ornamentType: doc.ornamentType,
+    frame: frameOf(doc.frame),
     photo: photoSrc(doc.photo) ? { src: photoSrc(doc.photo) } : null,
     originalLang: doc.originalLang,
-    content: doc.content || {},
+    content: fixNames(doc.content || {}),
     translationStatus: doc.translationStatus || null,
     status: doc.status === 'pending' ? 'pending' : 'approved',
   };

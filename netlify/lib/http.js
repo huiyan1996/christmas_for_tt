@@ -1,4 +1,6 @@
 import { photoSrc } from './photo.js';
+import { frameOf } from './sanitize.js';
+import { fixNames } from './names.js';
 
 export const JSON_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -22,8 +24,9 @@ export function toPublicWish(doc) {
     _id: String(doc._id),
     nickname: doc.nickname,
     originalLang: doc.originalLang,
-    content: doc.content,
+    content: fixNames(doc.content), // also corrects wishes translated before the name fix
     ornamentType: doc.ornamentType,
+    frame: frameOf(doc.frame),
     ...(photoSrc(doc.photo) ? { photo: { src: photoSrc(doc.photo) } } : {}),
     createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : doc.createdAt,
   };

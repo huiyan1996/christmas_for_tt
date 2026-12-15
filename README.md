@@ -130,11 +130,11 @@ netlify deploy --build --prod
 | Method | Path | Body / Query | Response |
 |---|---|---|---|
 | `GET` | `/api/wishes` | `?limit=300` (max 500) | `200 { wishes: Wish[], count }`: approved wishes only |
-| `POST` | `/api/wishes` | `{ nickname ≤24, message, photo }` | `201 { wish, pending: true }` · `400 { fields }` · `429` |
+| `POST` | `/api/wishes` | `{ nickname ≤24, message, photo, frame? }` | `201 { wish, pending: true }` · `400 { fields }` · `429` |
 | `POST` | `/api/upload` | raw image bytes (JPEG / PNG / WebP / GIF, ≤ 4 MB) | `201 { url, key, sig, src }` · `413` · `415` · `429` |
 | `GET` | `/api/photo` | `?u=<picui url>&s=<signature>` | the image (immutable, CDN-cached) · `403` |
 
-Every wish is a polaroid (`ornamentType: "polaroid"`). `photo` is required and is either a built-in picture, `{ preset: "preset-01" … "preset-18" }` (files in `public/presets/`), or an uploaded photo, `{ url, sig, key }` exactly as `/api/upload` returned it.
+Every wish is a polaroid (`ornamentType: "polaroid"`). `photo` is required and is either a built-in picture, `{ preset: "preset-01" … "preset-18" }` (files in `public/presets/`), or an uploaded photo, `{ url, sig, key }` exactly as `/api/upload` returned it. `frame` is the polaroid frame colour: `gold` (default), `red` or `black`; anything else becomes `gold`. Wishes saved before frame colours existed are returned as `gold`. Admins can change it in the edit dialog.
 
 **How photos work**
 1. The browser shrinks the photo (long edge ≤ 1280 px, JPEG, usually 150–400 KB) and posts it to `/api/upload`.
@@ -155,7 +155,7 @@ Stored document:
   "ipHash": "…"
 }
 ```
-A preset is stored as `"photo": { "preset": "preset-07" }`. The API never returns `translationStatus` or `ipHash`, and returns photos only as `photo.src`: `/presets/preset-07.webp` for a preset, the `/api/photo` proxy path for an upload.
+A preset is stored as `"photo": { "preset": "preset-07" }`, the frame as `"frame": "red"`. The API never returns `translationStatus` or `ipHash`, and returns photos only as `photo.src`: `/presets/preset-07.webp` for a preset, the `/api/photo` proxy path for an upload.
 
 Security:
 - Input is cleaned on the server: tags, `<>` and backticks, `javascript:`, control and bidi characters are stripped, lengths are enforced, and a photo must be a known preset or a signed upload.

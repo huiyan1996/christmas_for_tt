@@ -83,14 +83,14 @@ export async function uploadPhoto(blob) {
 /**
  * @param photo  { preset, src } for a built-in picture, or the uploadPhoto() result
  */
-export async function createWish({ nickname, message, photo = null, website = '' }) {
+export async function createWish({ nickname, message, photo = null, frame = 'gold', website = '' }) {
   const sent = photo?.preset ? { preset: photo.preset } : photo && !photo.demo ? { url: photo.url, sig: photo.sig, key: photo.key } : null;
   let res;
   try {
     res = await fetch(API, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ nickname, message, website, ...(sent ? { photo: sent } : {}) }),
+      body: JSON.stringify({ nickname, message, frame, website, ...(sent ? { photo: sent } : {}) }),
     });
   } catch {
     throw new ApiError('network', 0);
@@ -105,6 +105,7 @@ export async function createWish({ nickname, message, photo = null, website = ''
       originalLang: 'other',
       content: { original: message, zh: message, en: message, th: message },
       ornamentType: 'polaroid',
+      frame,
       ...(photo?.src ? { photo: { src: photo.src } } : {}),
       createdAt: new Date().toISOString(),
     };

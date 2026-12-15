@@ -7,6 +7,8 @@
  *   3. If everything fails → keep the original text for that language
  *      (the wish is still saved; `translationStatus` records what happened)
  */
+import { fixNames } from './names.js';
+
 export const SUPPORTED_LANGS = ['zh', 'en', 'th'];
 const TIMEOUT_MS = 4500;
 const GOOGLE_CHUNK_CHARS = 600;     // keeps the GET URL well under URL-length limits
@@ -228,7 +230,8 @@ export async function translateToAll(text) {
 
   return {
     originalLang,
-    content: { original: content.original, zh: content.zh, en: content.en, th: content.th },
+    // the person's name, spelled the way each language should spell it (TongTong / ตงตง / 东东)
+    content: fixNames({ original: content.original, zh: content.zh, en: content.en, th: content.th }),
     translationStatus: status,
   };
 }

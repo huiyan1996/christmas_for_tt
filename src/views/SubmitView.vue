@@ -3,6 +3,7 @@ import { ref, reactive, computed, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from '../i18n/index.js';
 import { createWish, uploadPhoto, ApiError } from '../api/wishes.js';
+import { FRAMES, DEFAULT_FRAME, frameStyle } from '../frames.js';
 import { compressPhoto } from '../photo/compress.js';
 import SnowBackground from '../components/SnowBackground.vue';
 import { LIMITS, PRESETS } from '../constants.js';
@@ -10,7 +11,8 @@ import { LIMITS, PRESETS } from '../constants.js';
 const { t } = useI18n();
 const router = useRouter();
 
-const form = reactive({ nickname: '', message: '', preset: PRESETS[0].id, website: '' });
+const form = reactive({ nickname: '', message: '', preset: PRESETS[0].id, frame: DEFAULT_FRAME, website: '' });
+const frameVars = computed(() => frameStyle(form.frame));
 const errors = reactive({ nickname: '', message: '', photo: '', general: '' });
 const submitting = ref(false);
 const phase = ref(''); // '' | 'uploading' | 'submitting'
@@ -78,6 +80,7 @@ async function submit() {
       nickname: form.nickname.trim(),
       message: form.message.trim(),
       photo: uploadedPhoto,
+      frame: form.frame,
       website: form.website,
     });
     result.value.preview = previewSrc.value;
@@ -144,12 +147,12 @@ function another() {
             <div class="kinds">
               <label class="kind" :class="{ selected: kind === 'preset' }">
                 <input v-model="kind" type="radio" name="kind" value="preset" class="sr-only" @change="errors.photo = ''" />
-                <span class="kind-thumb"><img :src="presetSrc" alt="" /></span>
+                <span class="kind-thumb" :style="frameVars"><img :src="presetSrc" alt="" /></span>
                 <span><b>{{ t('submit.kindPreset') }}</b><small>{{ t('submit.kindPresetDesc') }}</small></span>
               </label>
               <label class="kind" :class="{ selected: kind === 'photo' }">
                 <input v-model="kind" type="radio" name="kind" value="photo" class="sr-only" @change="errors.photo = ''" />
-                <span class="kind-thumb up">＋</span>
+                <span class="kind-thumb up" :style="frameVars">＋</span>
                 <span><b>{{ t('submit.kindPhoto') }}</b><small>{{ t('submit.kindPhotoDesc') }}</small></span>
               </label>
             </div>
@@ -158,7 +161,7 @@ function another() {
           <div v-if="kind === 'preset'" class="field">
             <div class="label">{{ t('submit.presetPick') }}</div>
             <div class="preset-row">
-              <span class="polaroid preview-card" aria-hidden="true">
+              <span class="polaroid preview-card" :style="frameVars" aria-hidden="true">
                 <span class="window"><img :src="presetSrc" alt="" /></span>
                 <span class="caption">{{ form.nickname.trim() || t('submit.nicknamePh') }}</span>
               </span>
@@ -175,7 +178,7 @@ function another() {
           <div v-else class="field photo-field">
             <span class="label">{{ t('submit.photo') }}</span>
             <div class="polaroid-row">
-              <label class="polaroid" :class="{ empty: !photo.preview, invalid: errors.photo }">
+              <label class="polaroid" :style="frameVars" :class="{ empty: !photo.preview, invalid: errors.photo }">
                 <input type="file" accept="image/*" class="sr-only" :disabled="photo.reading || submitting" @change="onPickPhoto" />
                 <span class="window">
                   <img v-if="photo.preview" :src="photo.preview" alt="" />
@@ -194,6 +197,16 @@ function another() {
             <small v-if="errors.photo" class="err">{{ t('submit.err.' + errors.photo) }}</small>
           </div>
 
+          <fieldset class="field">
+            <legend class="label">{{ t('frames.label') }}</legend>
+            <div class="frames" role="radiogroup">
+              <label v-for="f in FRAMES" :key="f.id" class="frame-opt" :class="{ selected: form.frame === f.id }">
+                <input v-model="form.frame" type="radio" name="frame" :value="f.id" class="sr-only" />
+                <span class="frame-swatch" :style="frameStyle(f.id)"><i /></span>
+                <span>{{ t('frames.' + f.id) }}</span>
+              </label>
+            </div>
+          </fieldset>
 
           <p v-if="errors.general" class="err general">{{ t('submit.err.' + errors.general) }}</p>
 
@@ -209,7 +222,7 @@ function another() {
             <i v-for="n in 14" :key="n" :style="{ '--i': n }" />
           </div>
           <div class="hanging">
-            <span class="polaroid mini">
+            <span class="polaroid mini" :style="frameStyle(result.wish.frame || form.frame)">
               <span class="window"><img :src="result.preview || result.wish.photo?.src" alt="" /></span>
               <span class="caption">{{ result.wish.nickname }}</span>
             </span>
@@ -273,7 +286,7 @@ input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px r
 .polaroid-row { display: flex; gap: 16px; align-items: flex-start; }
 .polaroid {
   flex: 0 0 auto; display: flex; flex-direction: column; width: 150px; padding: 10px 10px 0; cursor: pointer;
-  background: linear-gradient(142deg, #a8792a 0%, #e9c878 18%, #f6e2a6 32%, #c89a45 48%, #ecd08a 66%, #b88a36 82%, #d9b462 100%); border-radius: 3px; box-shadow: 0 10px 30px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 244, 205, .5); transform: rotate(-2deg); transition: transform .3s var(--ease);
+  background: var(--frame-bg, linear-gradient(142deg, #a8792a 0%, #e9c878 18%, #f6e2a6 32%, #c89a45 48%, #ecd08a 66%, #b88a36 82%, #d9b462 100%)); border-radius: 3px; box-shadow: 0 10px 30px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 244, 205, .3); transform: rotate(-2deg); transition: transform .3s var(--ease);
 }
 .polaroid:hover { transform: rotate(0deg) translateY(-2px); }
 .polaroid.invalid { outline: 2px solid #ff9a9a; outline-offset: 3px; }
@@ -281,7 +294,7 @@ input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px r
 .polaroid .window { display: grid; place-items: center; aspect-ratio: 440 / 412; background: #14203a; overflow: hidden; }
 .polaroid .window img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .polaroid .pick { font-size: 12px; color: #f3eee1; text-align: center; padding: 8px; }
-.polaroid .caption { font: 17px/2.4 var(--serif); color: #3a2810; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.polaroid .caption { font: 17px/2.4 var(--serif); color: var(--frame-ink, #3a2810); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .polaroid.empty .caption { opacity: .55; }
 .polaroid.mini { width: 120px; cursor: default; }
 .photo-side { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding-top: 4px; }
@@ -289,9 +302,19 @@ input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px r
 .change { cursor: pointer; padding: 8px 14px; font-size: 13px; }
 
 .kind-thumb { flex: 0 0 40px; height: 48px; display: grid; place-items: center; border-radius: 4px; overflow: hidden;
-  background: linear-gradient(142deg, #a8792a 0%, #e9c878 18%, #f6e2a6 32%, #c89a45 48%, #ecd08a 66%, #b88a36 82%, #d9b462 100%); padding: 3px 3px 9px; box-shadow: 0 4px 12px rgba(0, 0, 0, .35); transform: rotate(-4deg); }
+  background: var(--frame-bg, linear-gradient(142deg, #a8792a 0%, #e9c878 18%, #f6e2a6 32%, #c89a45 48%, #ecd08a 66%, #b88a36 82%, #d9b462 100%)); padding: 3px 3px 9px; box-shadow: 0 4px 12px rgba(0, 0, 0, .35); transform: rotate(-4deg); }
 .kind-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.kind-thumb.up { color: #4a3a22; font-size: 20px; padding: 3px; }
+.kind-thumb.up { color: var(--frame-ink, #4a3a22); font-size: 20px; padding: 3px; }
+
+.frames { display: flex; gap: 10px; flex-wrap: wrap; }
+.frame-opt { display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 10px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--glass-border); background: rgba(255, 255, 255, .03); font-size: 14px; color: var(--text-dim); transition: .2s; }
+.frame-opt:hover { color: var(--text); border-color: rgba(245, 215, 142, .4); }
+.frame-opt.selected { color: var(--text); border-color: var(--gold); background: rgba(245, 215, 142, .12); box-shadow: 0 0 18px rgba(245, 215, 142, .16); }
+.frame-opt:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+.frame-swatch { width: 26px; height: 32px; padding: 3px 3px 8px; border-radius: 2px; background: var(--frame-bg);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .4), inset 0 0 0 1px rgba(255, 244, 205, .25); transform: rotate(-5deg); }
+.frame-swatch i { display: block; width: 100%; height: 100%; background: #14203a; }
 
 .preset-row { display: flex; gap: 16px; align-items: flex-start; }
 .preview-card { width: 132px; cursor: default; }

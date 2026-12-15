@@ -23,15 +23,13 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { focusLayout } from './focusLayout.js';
+import { frameOf } from '../frames.js';
 import { createCyberTree, createWand, createBackdrop, treeCounts, PALETTE } from './cyberParts.js';
 import { sfx } from '../sfx.js';
 
 const { clamp, lerp, degToRad } = THREE.MathUtils;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const CARD_ASPECT = 512 / 672;
-// gold-foil frame: diagonal bands of light and shade, like brushed metal catching the light
-const GOLD_STOPS = [[0, '#a8792a'], [0.18, '#e9c878'], [0.32, '#f6e2a6'], [0.48, '#c89a45'], [0.66, '#ecd08a'], [0.82, '#b88a36'], [1, '#d9b462']];
-const INK = '#3a2810';
 const CAPTION_FONT = '"Winter Serif", "Noto Serif SC", "Noto Serif Thai", "Songti SC", Georgia, serif';
 const FOCUS_RES = { w: 1024, h: 1344 }; // an opened polaroid is drawn sharp even on 3x phone screens
 const BLOOM = { strength: 0.34, radius: 0.38, threshold: 0.84 };
@@ -237,7 +235,7 @@ export class CyberTree {
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 8;
-    const sideMat = new THREE.MeshStandardMaterial({ color: 0xd6a94e, metalness: 0.8, roughness: 0.3, envMapIntensity: 0.8, transparent: true });
+    const sideMat = new THREE.MeshStandardMaterial({ ...frameOf(wish.frame).edge, envMapIntensity: 0.8, transparent: true });
     const faceMat = new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false });
     const geometry = new THREE.BoxGeometry(w, h, w * 0.03);
     geometry.clearGroups();
@@ -251,25 +249,26 @@ export class CyberTree {
     return item;
   }
 
-  /** Paint the polaroid: gold-foil frame, photo window, caption and number. */
+  /** Paint the polaroid: frame in the wish's colour (gold / red / black), photo window, caption and number. */
   _drawCard(item, img, canvas = item.canvas) {
     const ctx = canvas.getContext('2d');
     const k = canvas.width / 512;
     ctx.setTransform(k, 0, 0, k, 0, 0);
-    const gold = ctx.createLinearGradient(0, 0, 512, 672);
-    for (const [o, c] of GOLD_STOPS) gold.addColorStop(o, c);
-    ctx.fillStyle = gold;
+    const frame = frameOf(item.wish.frame);
+    const grad = ctx.createLinearGradient(0, 0, 512, 672);
+    for (const [o, c] of frame.stops) grad.addColorStop(o, c);
+    ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 512, 672);
     // fine horizontal brushing + a little sparkle grain
     for (let y = 0; y < 672; y += 3) {
       ctx.fillStyle = `rgba(${y % 2 ? '255, 246, 214' : '120, 84, 24'}, ${0.04 + ((y * 37) % 11) / 220})`;
       ctx.fillRect(0, y, 512, 1);
     }
-    ctx.fillStyle = 'rgba(255, 250, 225, 0.35)';
+    ctx.fillStyle = frame.sparkle;
     for (let h = 0; h < 260; h++) ctx.fillRect((h * 7919) % 512, (h * 6271) % 672, 2, 2);
     // bevelled outer edge
     ctx.lineWidth = 6;
-    ctx.strokeStyle = 'rgba(255, 244, 205, 0.55)';
+    ctx.strokeStyle = frame.bevel;
     ctx.strokeRect(3, 3, 506, 666);
     ctx.lineWidth = 2;
     ctx.strokeStyle = 'rgba(110, 76, 20, 0.45)';
@@ -300,17 +299,17 @@ export class CyberTree {
     ctx.strokeStyle = 'rgba(255, 240, 196, 0.8)';
     ctx.strokeRect(31, 31, 450, 422);
     const { wish } = item;
-    ctx.fillStyle = INK;
+    ctx.fillStyle = frame.ink;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.font = `46px ${CAPTION_FONT}`;
     ctx.fillText(wish.nickname || '', 40, 540, 420);
-    ctx.fillStyle = 'rgba(92, 60, 14, 0.85)';
+    ctx.fillStyle = frame.sub;
     ctx.font = '600 22px system-ui, sans-serif';
     const d = wish.createdAt ? new Date(wish.createdAt) : null;
     const date = d && !isNaN(d) ? ` · ${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}` : '';
     ctx.fillText(`NO. ${String(item.index + 1).padStart(2, '0')}${date}`, 40, 608);
-    ctx.fillStyle = 'rgba(255, 246, 214, 0.95)';
+    ctx.fillStyle = frame.star;
     ctx.fillText('✦', 448, 608);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     (canvas === item.canvas ? item.texture : item.hiTexture).needsUpdate = true;

@@ -6,6 +6,7 @@ const w = (id, nickname, originalLang, original, zh, en, th, ornamentType, daysA
   content: { original, zh, en, th },
   ornamentType,
   photo: { src: photo.startsWith('preset-') ? `/presets/${photo}.webp` : `/demo/${photo}.webp` },
+  frame: ['gold', 'red', 'gold', 'black'][id % 4], // a mix of frame colours
   createdAt: new Date(Date.now() - daysAgo * 864e5).toISOString(),
 });
 /** Polaroid wish (photo + caption) */

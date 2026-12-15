@@ -12,6 +12,10 @@ import { verifyPhotoUrl, isPreset } from './photo.js';
 /** Every wish hangs on the tree as a polaroid (its own uploaded photo or a built-in preset). */
 export const POLAROID = 'polaroid';
 
+/** Polaroid frame colours the visitor can choose (first = default, also for older wishes). */
+export const FRAMES = ['gold', 'red', 'black'];
+export const frameOf = (v) => (FRAMES.includes(v) ? v : FRAMES[0]);
+
 // message: no visible limit; 10 000 code points is only an anti-abuse safety cap
 export const LIMITS = { nickname: 24, message: 10000 };
 
@@ -36,7 +40,8 @@ export function cleanText(input, maxLen) {
 
 /**
  * body.photo: { preset: 'preset-07' }  or  { url, sig, key } signed by /api/upload
- * @returns {{ ok: true, value: {nickname, message, ornamentType, photo} } | { ok: false, errors: Record<string,string> }}
+ * body.frame: 'gold' | 'red' | 'black' (anything else falls back to gold)
+ * @returns {{ ok: true, value: {nickname, message, ornamentType, photo, frame} } | { ok: false, errors: Record<string,string> }}
  */
 export function validateWishInput(body) {
   const errors = {};
@@ -67,7 +72,7 @@ export function validateWishInput(body) {
   if (typeof body.website === 'string' && body.website.trim() !== '') errors.body = 'spam';
 
   if (Object.keys(errors).length) return { ok: false, errors };
-  return { ok: true, value: { nickname, message, ornamentType: POLAROID, photo } };
+  return { ok: true, value: { nickname, message, ornamentType: POLAROID, photo, frame: frameOf(body.frame) } };
 }
 
 const LANG_CODES = ['zh', 'en', 'th', 'other'];
@@ -100,5 +105,11 @@ export function validateAdminEdit(body) {
   for (const k of ['zh', 'en', 'th']) if (!content[k]) content[k] = content.original;
 
   if (Object.keys(errors).length) return { ok: false, errors };
-  return { ok: true, value: { nickname, originalLang, content } };
+  const value = { nickname, originalLang, content };
+  if (body.frame !== undefined) {
+    if (FRAMES.includes(body.frame)) value.frame = body.frame;
+    else errors.frame = 'invalid';
+  }
+  if (Object.keys(errors).length) return { ok: false, errors };
+  return { ok: true, value };
 }

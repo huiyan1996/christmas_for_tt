@@ -3,6 +3,7 @@ export const messages = {
   zh: {
     brand: '赠东东一树冬意',
     pageTitle: '致TongTong的圣诞告白',
+    frames: { label: '拍立得边框', gold: '金色', red: '红色', black: '黑色', admin: '边框颜色' },
     nav: { tree: '东日来信', submit: '落笔' },
     perf: { label: '画质', auto: '自动', high: '高画质', low: '省电', autoLow: '自动·省电', switched: '检测到设备较卡，已自动切换到省电模式 ⚡', hint: '点击切换：自动 → 高画质 → 省电（低配电脑推荐省电）' },
     music: {label: "音乐",waiting: "点任意处开始",turnOn: "开启背景音乐",turnOff: "点击关闭背景音乐"},
@@ -147,6 +148,7 @@ export const messages = {
   en: {
     brand: 'Winter Tongderland',
     pageTitle: 'Ding Tong, Merry Christmas',
+    frames: { label: 'Polaroid frame', gold: 'Gold', red: 'Red', black: 'Black', admin: 'Frame colour' },
     nav: { tree: 'Ding-Tong Mail', submit: 'Pen a Line' },
     perf: { label: 'Quality', auto: 'Auto', high: 'High', low: 'Low-spec', autoLow: 'Auto · Low', switched: 'Slow device detected — switched to low-spec mode ⚡', hint: 'Click to cycle: Auto → High → Low-spec (use Low-spec on older computers)' },
     music: {label: "Music",waiting: "Click anywhere to start",turnOn: "Turn background music on",turnOff: "Click to turn background music off"},
@@ -291,6 +293,7 @@ export const messages = {
   th: {
     brand: 'หนาวนี้มีตง',
     pageTitle: 'จดหมายรักคริสต์มาสถึงตงตง',
+    frames: { label: 'กรอบโพลารอยด์', gold: 'ทอง', red: 'แดง', black: 'ดำ', admin: 'สีกรอบ' },
     nav: { tree: 'จดหมายส่งตง', submit: 'ตงใจเขียน' },
     perf: { label: 'คุณภาพ', auto: 'อัตโนมัติ', high: 'สูง', low: 'ประหยัด', autoLow: 'อัตโนมัติ·ประหยัด', switched: 'ตรวจพบว่าเครื่องทำงานช้า สลับเป็นโหมดประหยัดแล้ว ⚡', hint: 'คลิกเพื่อสลับ: อัตโนมัติ → สูง → ประหยัด (แนะนำโหมดประหยัดสำหรับคอมสเปกต่ำ)' },
     music: {label: "เพลง",waiting: "คลิกที่ใดก็ได้เพื่อเริ่ม",turnOn: "เปิดเพลงประกอบ",turnOff: "คลิกเพื่อปิดเพลงประกอบ"},
