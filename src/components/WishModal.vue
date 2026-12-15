@@ -15,6 +15,7 @@ import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue';
 import { useI18n } from '../i18n/index.js';
 import OrnamentIcon from './OrnamentIcon.vue';
 import { ORNAMENT_COLORS } from '../constants.js';
+import { focusLayout } from '../three/focusLayout.js';
 
 const props = defineProps({
   wish: { type: Object, default: null },
@@ -112,7 +113,6 @@ const page = ref(0);
 const pageCount = ref(1);
 const pageW = ref(0);
 const pageH = ref(0);
-const narrowQuery = window.matchMedia('(max-aspect-ratio: 9/10), (max-width: 1100px)');
 let lastWidth = 0;
 let seq = 0;
 
@@ -127,8 +127,9 @@ async function paginate() {
   lastWidth = vp.clientWidth;
   const lineH = parseFloat(getComputedStyle(el).lineHeight) || 30;
   // whole lines only; on wide screens as many as the window height comfortably allows
-  const lines = narrowQuery.matches
-    ? Math.max(5, Math.min(8, Math.floor((innerHeight * 0.42 - 170) / lineH))) // letter sits below the photo
+  const sheet = !focusLayout(innerWidth, innerHeight); // phones: the letter is a bottom sheet under a small photo
+  const lines = sheet
+    ? Math.max(5, Math.min(16, Math.floor((innerHeight * 0.62 - 175) / lineH)))
     : Math.max(6, Math.min(12, Math.floor((innerHeight * 0.78 - 190) / lineH)));
   const maxH = Math.ceil(lineH * lines) + 1;
   if (el.scrollHeight <= maxH + 2) return; // fits on one page

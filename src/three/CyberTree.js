@@ -816,9 +816,9 @@ export class CyberTree {
     const layout = focusLayout(W, H);
     const D = 6;
     const halfH = Math.tan(degToRad(cam.fov) * 0.5) * D, halfW = halfH * cam.aspect;
-    const focusH = layout ? (layout.itemH / H) * 2 * halfH : halfH * 0.62;
+    const focusH = layout ? (layout.itemH / H) * 2 * halfH : halfH * 0.42; // phones: small, near the top, so the letter gets the room
     const focusX = layout ? ((layout.itemCx - W / 2) / (W / 2)) * halfW : 0;
-    const target = v.d.copy(cam.position).addScaledVector(v.fwd, D).addScaledVector(v.camUp, layout ? halfH * 0.02 : halfH * 0.3).addScaledVector(v.right, focusX);
+    const target = v.d.copy(cam.position).addScaledVector(v.fwd, D).addScaledVector(v.camUp, layout ? halfH * 0.02 : halfH * 0.45).addScaledVector(v.right, focusX);
 
     const n = this.items.length;
     const introOn = this.tree.started && intro.active && !this.reduceMotion.matches;
