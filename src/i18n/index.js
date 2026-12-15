@@ -11,21 +11,30 @@ export const LOCALES = [
   { code: 'en', label: 'EN' },
   { code: 'th', label: 'ไทย' },
 ];
-const STORAGE_KEY = 'wishtree.locale';
+// Only a language the visitor picked themselves is remembered; otherwise every visit follows the
+// system / browser language. (New key: the old 'wishtree.locale' was saved automatically on every
+// first visit, so it does not mean the visitor chose it.)
+const STORAGE_KEY = 'wishtree.lang';
+localStorage.removeItem('wishtree.locale');
+
+/** First supported language in the visitor's system / browser preference list. */
+function systemLocale() {
+  const prefs = navigator.languages?.length ? navigator.languages : [navigator.language || 'en'];
+  for (const raw of prefs) {
+    const code = String(raw).toLowerCase().split('-')[0];
+    if (messages[code]) return code;
+  }
+  return 'en';
+}
 
 function initialLocale() {
   const saved = localStorage.getItem(STORAGE_KEY);
-  if (saved && messages[saved]) return saved;
-  const nav = (navigator.language || 'en').toLowerCase();
-  if (nav.startsWith('zh')) return 'zh';
-  if (nav.startsWith('th')) return 'th';
-  return 'en';
+  return saved && messages[saved] ? saved : systemLocale();
 }
 
 export const locale = ref(initialLocale());
 
 watchEffect(() => {
-  localStorage.setItem(STORAGE_KEY, locale.value);
   document.documentElement.lang = locale.value;
   document.title = messages[locale.value].pageTitle;
 });
@@ -43,7 +52,9 @@ export function t(key, params) {
 }
 
 export function setLocale(code) {
-  if (messages[code]) locale.value = code;
+  if (!messages[code]) return;
+  locale.value = code;
+  localStorage.setItem(STORAGE_KEY, code);
 }
 
 export function useI18n() {

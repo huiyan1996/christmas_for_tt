@@ -273,7 +273,7 @@ input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px r
 .polaroid-row { display: flex; gap: 16px; align-items: flex-start; }
 .polaroid {
   flex: 0 0 auto; display: flex; flex-direction: column; width: 150px; padding: 10px 10px 0; cursor: pointer;
-  background: #f6efe0; border-radius: 3px; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); transform: rotate(-2deg); transition: transform .3s var(--ease);
+  background: linear-gradient(142deg, #a8792a 0%, #e9c878 18%, #f6e2a6 32%, #c89a45 48%, #ecd08a 66%, #b88a36 82%, #d9b462 100%); border-radius: 3px; box-shadow: 0 10px 30px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 244, 205, .5); transform: rotate(-2deg); transition: transform .3s var(--ease);
 }
 .polaroid:hover { transform: rotate(0deg) translateY(-2px); }
 .polaroid.invalid { outline: 2px solid #ff9a9a; outline-offset: 3px; }
@@ -281,7 +281,7 @@ input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px r
 .polaroid .window { display: grid; place-items: center; aspect-ratio: 440 / 412; background: #14203a; overflow: hidden; }
 .polaroid .window img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .polaroid .pick { font-size: 12px; color: #f3eee1; text-align: center; padding: 8px; }
-.polaroid .caption { font: 17px/2.4 var(--serif); color: #25190e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.polaroid .caption { font: 17px/2.4 var(--serif); color: #3a2810; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .polaroid.empty .caption { opacity: .55; }
 .polaroid.mini { width: 120px; cursor: default; }
 .photo-side { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding-top: 4px; }
@@ -289,7 +289,7 @@ input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px r
 .change { cursor: pointer; padding: 8px 14px; font-size: 13px; }
 
 .kind-thumb { flex: 0 0 40px; height: 48px; display: grid; place-items: center; border-radius: 4px; overflow: hidden;
-  background: #f3ead6; padding: 3px 3px 9px; box-shadow: 0 4px 12px rgba(0, 0, 0, .35); transform: rotate(-4deg); }
+  background: linear-gradient(142deg, #a8792a 0%, #e9c878 18%, #f6e2a6 32%, #c89a45 48%, #ecd08a 66%, #b88a36 82%, #d9b462 100%); padding: 3px 3px 9px; box-shadow: 0 4px 12px rgba(0, 0, 0, .35); transform: rotate(-4deg); }
 .kind-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .kind-thumb.up { color: #4a3a22; font-size: 20px; padding: 3px; }
 

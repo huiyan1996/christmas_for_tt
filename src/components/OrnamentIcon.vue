@@ -35,7 +35,7 @@ defineProps({ type: { type: String, required: true }, size: { type: Number, defa
     </g>
     <g v-else-if="type === 'polaroid'">
       <g transform="rotate(-6 32 32)">
-        <rect x="13" y="8" width="38" height="47" rx="2" fill="#f6efe0" />
+        <rect x="13" y="8" width="38" height="47" rx="2" fill="#e2bf6e" />
         <rect x="17" y="12" width="30" height="28" fill="#2f5a44" />
         <path d="M17 40l9-10 6 6 5-4 10 8z" fill="#eac982" opacity=".85" />
         <circle cx="40" cy="19" r="3" fill="#f3eee1" opacity=".9" />

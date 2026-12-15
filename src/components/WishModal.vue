@@ -113,6 +113,7 @@ const page = ref(0);
 const pageCount = ref(1);
 const pageW = ref(0);
 const pageH = ref(0);
+const fillH = ref(0); // phones: a short letter still gets a full sheet of ruled lines
 let lastWidth = 0;
 let seq = 0;
 
@@ -121,6 +122,7 @@ async function paginate() {
   page.value = 0;
   paged.value = false;
   pageCount.value = 1;
+  fillH.value = 0;
   await nextTick();
   const vp = viewport.value, el = flow.value;
   if (!vp || !el || my !== seq) return;
@@ -132,7 +134,10 @@ async function paginate() {
     ? Math.max(5, Math.min(16, Math.floor((innerHeight * 0.62 - 175) / lineH)))
     : Math.max(6, Math.min(12, Math.floor((innerHeight * 0.78 - 190) / lineH)));
   const maxH = Math.ceil(lineH * lines) + 1;
-  if (el.scrollHeight <= maxH + 2) return; // fits on one page
+  if (el.scrollHeight <= maxH + 2) { // fits on one page
+    if (sheet) fillH.value = maxH;
+    return;
+  }
   pageW.value = vp.clientWidth;
   pageH.value = maxH;
   paged.value = true;
@@ -234,7 +239,7 @@ const onTouchEnd = (e) => {
           </header>
 
           <blockquote class="body" :lang="cardLang === 'original' ? wish.originalLang : cardLang">
-            <div ref="viewport" class="viewport ruled" :style="paged ? { height: pageH + 'px' } : null">
+            <div ref="viewport" class="viewport ruled" :style="paged ? { height: pageH + 'px' } : fillH ? { height: fillH + 'px' } : null">
               <div ref="flow" class="flow" :class="{ paged }" :style="flowStyle">{{ text }}</div>
             </div>
           </blockquote>
@@ -274,8 +279,8 @@ const onTouchEnd = (e) => {
 .wish-modal {
   position: fixed; z-index: 45; top: 50%; right: max(5vw, 32px); transform: translateY(-50%);
   width: min(440px, calc(100vw - 24px));
-  --paper: #fcf5e4;
-  --paper-2: #f4e7c9;
+  --paper: #fbf0d0;
+  --paper-2: #f2deaa;
   --ink: #3a2a1e;
   --ink-dim: #8a6e55;
   --rule: rgba(176, 128, 82, .24);

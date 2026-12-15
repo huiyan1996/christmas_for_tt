@@ -473,10 +473,10 @@ textarea { resize: vertical; line-height: 1.55; }
 .tabs button.active { color: var(--text); background: rgba(245, 215, 142, .16); border-color: rgba(245, 215, 142, .5); }
 .badge { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #e0574f; color: #fff; font-size: 11.5px; text-align: center; }
 .btn.sm.approve { color: #1d1606; background: linear-gradient(135deg, #f1d79a, #d7a85d); border-color: transparent; }
-.thumb { flex: 0 0 auto; display: block; width: 30px; height: 36px; padding: 2px 2px 6px; background: #f6efe0; border-radius: 2px; }
+.thumb { flex: 0 0 auto; display: block; width: 30px; height: 36px; padding: 2px 2px 6px; background: linear-gradient(142deg, #a8792a 0%, #e9c878 18%, #f6e2a6 32%, #c89a45 48%, #ecd08a 66%, #b88a36 82%, #d9b462 100%); border-radius: 2px; }
 .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .polaroid-note p { margin: 4px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.polaroid-note img { width: 90px; height: 120px; object-fit: cover; border: 3px solid #f6efe0; border-radius: 2px; }
+.polaroid-note img { width: 90px; height: 120px; object-fit: cover; border: 3px solid #d9b462; border-radius: 2px; }
 .msgs p { margin: 0 0 4px; display: flex; gap: 8px; font-size: 13.5px; line-height: 1.5; }
 .msgs i { flex: 0 0 38px; font-style: normal; font-size: 11px; font-weight: 700; color: var(--text-dim); padding-top: 2px; }
 .msgs i.orig { color: var(--gold); }

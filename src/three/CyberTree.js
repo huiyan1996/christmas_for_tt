@@ -29,8 +29,9 @@ import { sfx } from '../sfx.js';
 const { clamp, lerp, degToRad } = THREE.MathUtils;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const CARD_ASPECT = 512 / 672;
-const PAPER = '#f6efe0';
-const INK = '#2b2418';
+// gold-foil frame: diagonal bands of light and shade, like brushed metal catching the light
+const GOLD_STOPS = [[0, '#a8792a'], [0.18, '#e9c878'], [0.32, '#f6e2a6'], [0.48, '#c89a45'], [0.66, '#ecd08a'], [0.82, '#b88a36'], [1, '#d9b462']];
+const INK = '#3a2810';
 const CAPTION_FONT = '"Winter Serif", "Noto Serif SC", "Noto Serif Thai", "Songti SC", Georgia, serif';
 const FOCUS_RES = { w: 512, h: 672 };
 const BLOOM = { strength: 0.34, radius: 0.38, threshold: 0.84 };
@@ -236,7 +237,7 @@ export class CyberTree {
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 8;
-    const sideMat = new THREE.MeshStandardMaterial({ color: 0xd8bd7e, metalness: 0.65, roughness: 0.32, envMapIntensity: 0.8, transparent: true });
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0xd6a94e, metalness: 0.8, roughness: 0.3, envMapIntensity: 0.8, transparent: true });
     const faceMat = new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false });
     const geometry = new THREE.BoxGeometry(w, h, w * 0.03);
     geometry.clearGroups();
@@ -250,15 +251,30 @@ export class CyberTree {
     return item;
   }
 
-  /** Paint the polaroid: cream paper, photo window, caption and number. */
+  /** Paint the polaroid: gold-foil frame, photo window, caption and number. */
   _drawCard(item, img, canvas = item.canvas) {
     const ctx = canvas.getContext('2d');
     const k = canvas.width / 512;
     ctx.setTransform(k, 0, 0, k, 0, 0);
-    ctx.fillStyle = PAPER;
+    const gold = ctx.createLinearGradient(0, 0, 512, 672);
+    for (const [o, c] of GOLD_STOPS) gold.addColorStop(o, c);
+    ctx.fillStyle = gold;
     ctx.fillRect(0, 0, 512, 672);
-    ctx.fillStyle = 'rgba(60, 44, 20, 0.03)';
-    for (let h = 0; h < 420; h++) ctx.fillRect((h * 7919) % 512, (h * 6271) % 672, 3, 3);
+    // fine horizontal brushing + a little sparkle grain
+    for (let y = 0; y < 672; y += 3) {
+      ctx.fillStyle = `rgba(${y % 2 ? '255, 246, 214' : '120, 84, 24'}, ${0.04 + ((y * 37) % 11) / 220})`;
+      ctx.fillRect(0, y, 512, 1);
+    }
+    ctx.fillStyle = 'rgba(255, 250, 225, 0.35)';
+    for (let h = 0; h < 260; h++) ctx.fillRect((h * 7919) % 512, (h * 6271) % 672, 2, 2);
+    // bevelled outer edge
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = 'rgba(255, 244, 205, 0.55)';
+    ctx.strokeRect(3, 3, 506, 666);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(110, 76, 20, 0.45)';
+    ctx.strokeRect(7, 7, 498, 658);
+    // photo window, sunk into the foil
     ctx.fillStyle = '#14203a';
     ctx.fillRect(36, 36, 440, 412);
     if (img) {
@@ -277,18 +293,24 @@ export class CyberTree {
       ctx.textBaseline = 'middle';
       ctx.fillText('✦', 256, 242);
     }
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(96, 64, 14, 0.7)';
+    ctx.strokeRect(34, 34, 444, 416);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255, 240, 196, 0.8)';
+    ctx.strokeRect(31, 31, 450, 422);
     const { wish } = item;
     ctx.fillStyle = INK;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.font = `46px ${CAPTION_FONT}`;
     ctx.fillText(wish.nickname || '', 40, 540, 420);
-    ctx.fillStyle = 'rgba(150, 112, 44, 0.9)';
+    ctx.fillStyle = 'rgba(92, 60, 14, 0.85)';
     ctx.font = '600 22px system-ui, sans-serif';
     const d = wish.createdAt ? new Date(wish.createdAt) : null;
     const date = d && !isNaN(d) ? ` · ${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}` : '';
     ctx.fillText(`NO. ${String(item.index + 1).padStart(2, '0')}${date}`, 40, 608);
-    ctx.fillStyle = 'rgba(214, 178, 96, 0.9)';
+    ctx.fillStyle = 'rgba(255, 246, 214, 0.95)';
     ctx.fillText('✦', 448, 608);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     (canvas === item.canvas ? item.texture : item.hiTexture).needsUpdate = true;
@@ -817,7 +839,11 @@ export class CyberTree {
     const D = 6;
     const halfH = Math.tan(degToRad(cam.fov) * 0.5) * D, halfW = halfH * cam.aspect;
     const focusH = layout ? (layout.itemH / H) * 2 * halfH : halfH * 0.42; // phones: small, near the top, so the letter gets the room
-    const focusX = layout ? ((layout.itemCx - W / 2) / (W / 2)) * halfW : 0;
+    // phones: the card sits on the left, lined up with the letter's left edge below it
+    const sheetLeft = (W - Math.min(440, W - 24)) / 2 + 4;
+    const cardWpx = (focusH / (2 * halfH)) * H * CARD_ASPECT;
+    const itemCx = layout ? layout.itemCx : sheetLeft + cardWpx / 2;
+    const focusX = ((itemCx - W / 2) / (W / 2)) * halfW;
     const target = v.d.copy(cam.position).addScaledVector(v.fwd, D).addScaledVector(v.camUp, layout ? halfH * 0.02 : halfH * 0.45).addScaledVector(v.right, focusX);
 
     const n = this.items.length;
