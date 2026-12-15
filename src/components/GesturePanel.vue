@@ -144,8 +144,12 @@ onBeforeUnmount(() => {
 .gp-body { margin-top: 10px; }
 .cam { position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; background: #050b18; border: 1px solid var(--glass-border); }
 .cam video, .cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-.cam video { opacity: 0; }
-.cam.live video { opacity: .55; }
+.cam video { opacity: 0; } /* the camera image is never shown: only the hand skeleton is drawn */
+.cam.live { background: radial-gradient(ellipse at 50% 45%, rgba(245, 215, 142, .09), transparent 70%), #050b18; }
+.cam.live::before { /* faint dot grid so the hand has a sense of space */
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+  background: radial-gradient(circle, rgba(245, 215, 142, .22) 1px, transparent 1.5px) 0 0 / 18px 18px;
+}
 .cam-placeholder { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 14px; font-size: 13px; color: var(--text-dim); }
 .cam-placeholder .err { color: #ff9a9a; }
 .cam-status { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; padding: 6px 10px; font-size: 12px; background: linear-gradient(transparent, rgba(0, 0, 0, .7)); }
