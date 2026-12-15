@@ -2,18 +2,14 @@
 import { computed } from 'vue';
 import { useI18n } from '../i18n/index.js';
 import { qualitySetting, isLowSpec, cycleQuality } from '../perf.js';
-import { musicOn, playing, currentTrack, toggleMusic, next as nextTrack } from '../music.js';
+import { musicOn, playing, toggleMusic } from '../music.js';
 const { t, locale, setLocale, LOCALES } = useI18n();
 
 const qualityLabel = computed(() =>
   qualitySetting.value === 'auto' && isLowSpec.value ? t('perf.autoLow') : t('perf.' + qualitySetting.value)
 );
 
-const musicTitle = computed(() =>
-  musicOn.value
-    ? (playing.value ? t('music.nowPlaying', { title: currentTrack.value.title, by: currentTrack.value.performer }) + '\n' : '') + t('music.turnOff')
-    : t('music.turnOn')
-);
+const musicTitle = computed(() => (musicOn.value ? t('music.turnOff') : t('music.turnOn')));
 </script>
 
 <template>
@@ -24,7 +20,7 @@ const musicTitle = computed(() =>
           <path d="M12 3l-5 7h3l-4 5h4l-3 4h10l-3-4h4l-4-5h3z" /><path d="M12 19v2.5" />
         </svg>
       </span>
-      <span class="brand-text">{{ t('brand') }}<small>WINTER KEEPSAKES</small></span>
+      <span class="brand-text">{{ t('brand') }}<small>TONGTONG-CNFC CHRISTMAS PROJECT</small></span>
     </RouterLink>
 
     <nav class="nav glass">
@@ -43,9 +39,8 @@ const musicTitle = computed(() =>
       >
         <span v-if="musicOn" class="eq" aria-hidden="true"><i /><i /><i /><i /></span>
         <span v-else class="m-off" aria-hidden="true">🔇</span>
-        <span class="m-txt">{{ musicOn ? (playing ? currentTrack.title : t('music.waiting')) : t('music.label') }}</span>
+        <span class="m-txt">{{ musicOn ? (playing ? t('music.label') : t('music.waiting')) : t('music.label') }}</span>
       </button>
-      <button v-if="musicOn && playing" class="m-next" data-music-toggle :title="t('music.next')" :aria-label="t('music.next')" @click="nextTrack">⏭</button>
     </div>
 
     <button class="quality glass" :class="{ low: isLowSpec }" :title="t('perf.hint')" @click="cycleQuality">
@@ -79,21 +74,20 @@ const musicTitle = computed(() =>
 }
 .brand-mark svg { width: 19px; height: 19px; transform: rotate(-45deg); }
 .brand-text { font-family: var(--serif); font-size: 16px; letter-spacing: .12em; line-height: 1.1; }
-.brand-text small { display: block; margin-top: 4px; color: #bca981; font: 9px/1.1 system-ui, sans-serif; letter-spacing: .21em; }
+.brand-text small { display: block; margin-top: 4px; color: #bca981; font: 9px/1.1 system-ui, sans-serif; letter-spacing: .14em; }
 .nav { display: flex; padding: 4px; border-radius: 999px; gap: 2px; }
 .nav-link { padding: 7px 14px; border-radius: 999px; text-decoration: none; font-size: 14px; color: var(--text-dim); transition: .2s; }
 .nav-link:hover { color: var(--text); }
-.nav-link.active { background: rgba(234, 201, 130, .16); color: #fae6b7; }
+.nav-link.active { background: rgba(245, 215, 142, .16); color: #fae6b7; }
 .quality { display: flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 999px; font-size: 13px; color: var(--text-dim); border: 1px solid var(--glass-border); }
 .quality:hover { color: var(--text); }
-.quality.low { color: #a9d8b8; }
+.quality.low { color: #8fe9d8; }
 .music { display: flex; align-items: center; border-radius: 999px; border: 1px solid var(--glass-border); overflow: hidden; }
 .music button { border: 0; background: transparent; color: var(--text-dim); font-size: 13px; }
 .music button:hover { color: var(--text); }
 .m-toggle { display: flex; align-items: center; gap: 8px; padding: 8px 13px; max-width: 220px; }
 .music.on .m-toggle { color: #fae6b7; }
 .m-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m-next { padding: 8px 11px 8px 6px; font-size: 12px; }
 .m-off { font-size: 14px; }
 /* tiny equaliser: animates only while sound is actually playing */
 .eq { display: flex; align-items: flex-end; gap: 2px; height: 14px; }
@@ -105,13 +99,13 @@ const musicTitle = computed(() =>
 @keyframes eq { 0%, 100% { height: 4px; } 50% { height: 14px; } }
 .lang { display: flex; padding: 4px; border-radius: 999px; }
 .lang button { border: 0; background: transparent; padding: 6px 11px; border-radius: 999px; font-size: 13px; color: var(--text-dim); }
-.lang button.active { background: rgba(234, 201, 130, .18); color: #fae6b7; box-shadow: inset 0 0 0 1px rgba(234, 201, 130, .46); }
+.lang button.active { background: rgba(245, 215, 142, .18); color: #fae6b7; box-shadow: inset 0 0 0 1px rgba(245, 215, 142, .46); }
 @media (max-width: 640px) {
   .app-header { padding: 10px; gap: 6px; flex-wrap: wrap; }
   .brand-text { display: none; }
   .nav-link span { display: none; }
   .nav-link { padding: 7px 10px; }
-  .q-txt, .m-txt, .m-next { display: none; }
+  .q-txt, .m-txt { display: none; }
   .m-toggle { padding: 8px 10px; }
   .quality { padding: 8px 10px; }
 }

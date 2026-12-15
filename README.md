@@ -2,8 +2,8 @@
 
 Vue 3 + Vite · Three.js (bloom / particles) · MediaPipe HandLandmarker · Netlify Functions · MongoDB Atlas · 中 / EN / ไทย
 
-- **`/`**: a full-screen 3D particle tree ("Winter Keepsakes" design). Every wish hangs on it, either as a **polaroid** (a wish with a photo) or as a **3D ornament**. Click empty space and the tree swirls apart into rings of light; click again and it gathers back. Click a polaroid or ornament and it flies to the front with the wish beside it. You control the tree with mouse, touch or **hand gestures**.
-- **`/submit`**: a wish form. Choose a polaroid (upload a photo) or an ornament. Photos are compressed in the browser and uploaded to [picui.cn](https://picui.cn/page/api-docs.html). The server translates each wish into Chinese, English and Thai automatically, then stores it in MongoDB.
+- **`/`**: a full-screen particle Christmas tree in midnight navy and champagne gold: an emerald particle cone, a golden ribbon that lights up from the bottom, metal beads, a crystal star, glowing ground with particle snowflakes, a "Merry Christmas" caption in gold dust and falling snow. Every wish hangs on it as a **polaroid**. A magic wand follows the mouse (or your index finger) and locks onto the nearest polaroid; click it and it flies to the front with the letter beside it. The tree can also burst into a galaxy with the polaroids orbiting around it. Small synthesized sound effects play on lock-on, open, close and scatter (🔊 button to mute).
+- **`/submit`**: a wish form. Pick one of the 18 built-in pictures, or upload your own photo. Photos are compressed in the browser and uploaded to [picui.cn](https://picui.cn/page/api-docs.html). The server translates each wish into Chinese, English and Thai automatically, then stores it in MongoDB.
 
 ---
 
@@ -37,35 +37,40 @@ christmas_project_tt/
     ├── i18n/                       # tiny reactive i18n + zh/en/th dictionary
     ├── api/                        # fetch client + demo-mode fallback data
     ├── gestures/
-    │   ├── geometry.js             # pinch / fist / palm
-    │   └── GestureController.js    # MediaPipe init, loop, state machine, cooldown
+    │   └── GestureController.js    # MediaPipe (2 hands), gesture classifier, aim / pinch / swipe / fist events
     ├── three/
-    │   ├── KeepsakeTree.js         # scene: wish layout (polaroids + ornaments), tree ⇄ rings, focus, camera, input
-    │   ├── treeParts.js            # particle needles, bead lights, garland, baubles, gifts, star, selective bloom
-    │   └── ornaments.js            # 6 ornament types, shared geometry/material
+    │   ├── CyberTree.js            # scene: polaroids on the tree, intro, tree ⇄ galaxy, wand lock, focus, camera, input
+    │   ├── cyberParts.js           # particle cone, ribbon, beads, star, ground, caption, snow, wand
+    │   └── focusLayout.js          # where the focused polaroid and the letter sit (shared with the UI)
+    ├── sfx.js                      # synthesized sound effects (WebAudio), on/off remembered
     ├── photo/compress.js           # in-browser photo resize / re-encode before upload
-    ├── components/                 # AppHeader, GesturePanel, FocusMemo, OrnamentIcon, SnowBackground
+    ├── components/                 # AppHeader, GesturePanel, WishModal (letter), OrnamentIcon, SnowBackground
     └── views/                      # TreeView.vue, SubmitView.vue
 ```
 
 ## 2. 交互 / Interaction
 
-| Input | Card closed (browse) | Card open |
+| Input | Browsing the tree | Letter open |
 |---|---|---|
-| Left-drag / one-finger swipe | Rotate the tree (with inertia) | – |
+| Mouse move | The magic wand follows and locks onto the polaroid under / near the cursor | – |
+| Click a polaroid / tap a polaroid | It flies to the front and the letter opens beside it | – |
+| Left-drag / one-finger swipe | Spin the tree (with inertia) | – |
 | Wheel / two-finger pinch | Zoom | – |
-| Click / tap a polaroid or ornament | It flies to the front, the wish shows beside it | Opens the clicked one |
-| Click / tap empty space, `Space`, or the 展开 / 合拢 button | Spread the tree into rings / gather it back | Back to the tree |
+| Click / tap empty space, `Space`, or the 展开 / 合拢 button | Scatter the tree into a galaxy / gather it back | Close the letter |
 | `←` `→` `Esc` | – | Previous / next / close |
-| 🖐️ Open palm held on the left / right of the camera frame | Tree keeps spinning that way (further out = faster); a quick wave also flicks it | – |
-| 🤏 Thumb + index pinch | Open the item nearest the **centre crosshair** | – |
-| ✊ Fist held for ~0.5 s | Spread / gather the tree | Back to the tree |
+| ☝️ Point your index finger | The wand follows your fingertip and snaps to the nearest polaroid | – |
+| 👌 Pinch thumb + index | Open the locked polaroid | – |
+| 🖐️ Open palm, push sideways | Spin the tree | – |
+| 👐 Both hands open | Scatter into the galaxy | – |
+| ✊✊ Both fists | Gather back into the tree | – |
+| ✊ One fist (~0.35 s) | Gather (when scattered) | Close the letter |
 
 Safeguards against false triggers:
-- A pinch has a **900 ms cooldown**.
-- Pinch uses hysteresis (enter < 0.32, release > 0.5 hand-lengths) and fires only on the closing edge.
-- Two visible hands do nothing.
-- Gestures act only while browsing. While a card is open they are paused, and the card is used with the mouse, touch or keyboard.
+- A gesture counts only when it wins 60 % of the last 6 frames.
+- Nothing fires during the first 1.5 s after the camera starts.
+- A pinch / fist fires once; the hand must change shape before it fires again, plus a 0.7 s cooldown.
+- While the fingers close for a pinch the lock is frozen, so the target does not jump.
+- With a letter open only the fist works.
 
 Camera frames are processed locally in the browser and never uploaded.
 
@@ -80,7 +85,7 @@ npm i -g netlify-cli        # once
 npm run dev                 # netlify dev → http://localhost:8888 (Vite + Functions together)
 ```
 
-To work on the frontend only, run `npm run dev:vite` (http://localhost:5173). Without the API, the app switches to **demo mode**: it shows 18 sample wishes (6 of them polaroids), and new wishes are saved only in that browser's localStorage, untranslated; photos are kept there as small data URLs instead of being uploaded.
+To work on the frontend only, run `npm run dev:vite` (http://localhost:5173). Without the API, the app switches to **demo mode**: it shows 18 sample polaroid wishes, and new wishes are saved only in that browser's localStorage, untranslated; photos are kept there as small data URLs instead of being uploaded.
 
 > The camera needs a **secure context**: `localhost` or HTTPS. To test gestures on a phone, use the deployed HTTPS site.
 
@@ -125,11 +130,11 @@ netlify deploy --build --prod
 | Method | Path | Body / Query | Response |
 |---|---|---|---|
 | `GET` | `/api/wishes` | `?limit=300` (max 500) | `200 { wishes: Wish[], count }`: approved wishes only |
-| `POST` | `/api/wishes` | `{ nickname ≤24, message, ornamentType, photo? }` | `201 { wish, pending: true }` · `400 { fields }` · `429` |
+| `POST` | `/api/wishes` | `{ nickname ≤24, message, photo }` | `201 { wish, pending: true }` · `400 { fields }` · `429` |
 | `POST` | `/api/upload` | raw image bytes (JPEG / PNG / WebP / GIF, ≤ 4 MB) | `201 { url, key, sig, src }` · `413` · `415` · `429` |
 | `GET` | `/api/photo` | `?u=<picui url>&s=<signature>` | the image (immutable, CDN-cached) · `403` |
 
-`ornamentType` must be one of: `gold_bell`, `red_ball`, `glowing_star`, `gingerbread`, `candy_cane`, `snowflake`, or `polaroid`. A `polaroid` needs `photo: { url, sig, key }` exactly as `/api/upload` returned it.
+Every wish is a polaroid (`ornamentType: "polaroid"`). `photo` is required and is either a built-in picture, `{ preset: "preset-01" … "preset-18" }` (files in `public/presets/`), or an uploaded photo, `{ url, sig, key }` exactly as `/api/upload` returned it.
 
 **How photos work**
 1. The browser shrinks the photo (long edge ≤ 1280 px, JPEG, usually 150–400 KB) and posts it to `/api/upload`.
@@ -145,15 +150,15 @@ Stored document:
 {
   "_id": "…", "nickname": "Ming", "originalLang": "zh",
   "content": { "original": "祝大家圣诞快乐，万事胜意！", "zh": "…", "en": "…", "th": "…" },
-  "ornamentType": "polaroid", "photo": { "url": "https://…", "key": "…" }, "createdAt": "2026-12-14T15:00:00Z",
+  "ornamentType": "polaroid", "photo": { "url": "https://…", "key": "…" }, "status": "approved", "createdAt": "2026-12-14T15:00:00Z",
   "translationStatus": { "en": "google", "zh": "original", "th": "google" },
   "ipHash": "…"
 }
 ```
-The API never returns `translationStatus` or `ipHash`, and returns photos only as `photo.src` (the `/api/photo` proxy path).
+A preset is stored as `"photo": { "preset": "preset-07" }`. The API never returns `translationStatus` or `ipHash`, and returns photos only as `photo.src`: `/presets/preset-07.webp` for a preset, the `/api/photo` proxy path for an upload.
 
 Security:
-- Input is cleaned on the server: tags, `<>` and backticks, `javascript:`, control and bidi characters are stripped, lengths are enforced, and `ornamentType` must be on the allow-list.
+- Input is cleaned on the server: tags, `<>` and backticks, `javascript:`, control and bidi characters are stripped, lengths are enforced, and a photo must be a known preset or a signed upload.
 - A honeypot field catches bots.
 - Each IP may post 5 wishes per 10 minutes (the IP is stored only as a salted hash).
 - Request bodies are capped at 4 KB.
@@ -177,7 +182,7 @@ A wish manager lives at **`/admin`**. It is not linked from the menu, so open it
   - List wishes, newest first, 50 per page.
   - Search by nickname or wish text.
   - Multi-select and bulk delete.
-  - Edit every field except the submit date: nickname, ornament style, original language, and the original, 中文, English and ไทย text.
+  - Edit every field except the submit date: nickname, original language, and the original, 中文, English and ไทย text.
   - "Re-translate from original" refills the three translations automatically.
 - **Security:**
   - Signing in issues a signed token valid for 12 hours, kept in `sessionStorage`, so it is cleared when the tab closes.
@@ -189,11 +194,12 @@ A wish manager lives at **`/admin`**. It is not linked from the menu, so open it
 
 ## 9. 背景音乐 / Background music
 
-Six public-domain Christmas recordings by **U.S. Air Force bands**, in `public/audio/`. As works of the U.S. federal government they are public domain. They were downloaded from Wikimedia Commons. Titles, performers and source links are in [`public/audio/CREDITS.md`](public/audio/CREDITS.md).
+One song on a loop, in two files: `public/audio/bgm-lite.mp3` (96 kbps, ~4 MB) and the original `public/audio/bgm.mp3` (320 kbps, ~13 MB).
 
 - **Playback:**
   - Music is on by default. Browsers only allow sound after a user action, so it starts on the visitor's first click, tap or key press.
-  - The header button turns it on or off, and the choice is remembered. ⏭ skips to the next song, and hovering shows the song name.
-  - The playlist is shuffled, fades between songs, and pauses while the tab is in the background.
-  - Only the song that is playing gets downloaded.
-- **Adding your own:** put an `.mp3` in `public/audio/` and add it to `TRACKS` in `src/music.js`. Only use music you have the rights to.
+  - The header button turns it on or off, and the choice is remembered.
+  - It fades in and out, and pauses while the tab is in the background.
+  - The lite file plays first so music starts quickly. The original downloads in the background a few seconds later, and from the second time round the loop plays the original. If it is not ready yet, the lite file loops again.
+  - Nothing is downloaded until music starts.
+- **Changing it:** replace `public/audio/bgm.mp3`, then make a new lite copy, e.g. `ffmpeg -i bgm.mp3 -map 0:a -map_metadata -1 -b:a 96k bgm-lite.mp3`. Only use music you have the rights to.

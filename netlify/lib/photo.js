@@ -41,6 +41,18 @@ export function isHttpsUrl(s) {
 }
 
 /** Same-origin path the front end loads the picture from. */
+/** Built-in default photos (public/presets/preset-01.webp …), chosen instead of uploading. */
+export const PRESET_COUNT = 18;
+export const isPreset = (v) => typeof v === 'string' && /^preset-\d{2}$/.test(v) && +v.slice(7) >= 1 && +v.slice(7) <= PRESET_COUNT;
+export const presetPath = (id) => `/presets/${id}.webp`;
+
+/** Public URL of a stored photo: a built-in preset, or an uploaded photo via the signed proxy. */
+export function photoSrc(photo) {
+  if (!photo) return null;
+  if (isPreset(photo.preset)) return presetPath(photo.preset);
+  return photo.url ? photoProxyPath(photo.url) : null;
+}
+
 export function photoProxyPath(url) {
   return `/api/photo?u=${encodeURIComponent(url)}&s=${signPhotoUrl(url)}`;
 }

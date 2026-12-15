@@ -1,50 +1,49 @@
 /**
- * GestureController — MediaPipe HandLandmarker wrapper + gesture state machine.
+ * GestureController — MediaPipe HandLandmarker + a small gesture classifier (up to two hands).
  *
  *  Events (via `on(type, cb)`):
- *   'rotate' { velocity }            continuous, BROWSE mode — palm horizontal speed (screen-widths/s)
- *   'pinch'  { x, y }                discrete,  BROWSE mode — thumb/index pinch (edge-triggered)
- *   'fist'   {}                      discrete,  ANY mode    — fist held still for ~0.5 s (spread / gather, or close a card)
- *   'status' { hands, posture, gesture, fps, cooldown }   UI feedback, every frame (throttled)
+ *   'aim'     { x, y, freeze } | null  every frame — index fingertip as NDC (x right, y up);
+ *                                     freeze = fingers are closing for a pinch (keep the lock)
+ *   'spin'    { impulse }              open palm swiped left / right → spin impulse (rad/s)
+ *   'pinch'   {}                       thumb + index pinched (held briefly) → open the locked polaroid
+ *   'fist'    {}                       one fist held ~0.35 s → close the letter / gather the tree
+ *   'scatter' {}                       both hands open → scatter the tree into the cosmos
+ *   'gather'  {}                       both hands fists → gather it back
+ *   'status'  { hands, gesture, fps, cooldown }   UI feedback (throttled)
  *
- *  Robustness:
- *   - COOLDOWN (default 900 ms) after a pinch → no double triggers
- *   - pinch uses hysteresis (enter < 0.32, release > 0.5) + N-frame confirmation
- *   - two hands visible → nothing fires (ambiguous)
- *   - mode gating: gestures only act while browsing; with a card open they are ignored
- *     (the card is closed / switched with mouse, touch or keyboard)
+ *  Robustness: a gesture counts only when it wins 60 % of the last 6 frames; nothing fires during
+ *  the first 1.5 s after the camera starts; discrete gestures re-arm only after the hand changes
+ *  shape, plus a short cooldown. While a letter is open ('modal' mode) only the fist works.
  */
-import {
-  LM,
-  mirrorLandmarks,
-  palmCenter,
-  pinchRatio,
-  isFist,
-  isOpenPalm,
-} from './geometry.js';
-
 const WASM_BASE = '/mediapipe/wasm'; // self-hosted by scripts/copy-mediapipe-wasm.mjs
 const WASM_CDN_FALLBACK = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm';
 const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
 export const DEFAULTS = {
-  cooldownMs: 900,
-  pinchEnter: 0.32,
-  pinchExit: 0.5,
-  pinchConfirmFrames: 2,
-  rotateDeadzone: 0.12,          // screen-widths / second
-  zoneInner: 0.36,               // palm x < zoneInner (or > 1 − zoneInner) → "joystick" rotation
-  zoneMaxSpeed: 0.9,             // equivalent hand speed at the frame edge
-  zoneMinSpeed: 0.3,             // equivalent hand speed just inside the zone
-  zoneConfirmFrames: 3,
-  fistHoldMs: 500,
-  historyMs: 450,
+  fingerExtended: 1.54,  // fingertip ↔ wrist distance / palm length above this = extended
+  fingerCurled: 1.24,    // … below this (+0.08) = curled
+  pinchRatio: 0.44,      // thumb ↔ index tip / palm length
+  prePinchRatio: 0.72,
+  confirmFrames: 6,
+  pinchHold: 0.08,       // seconds
+  fistHold: 0.34,
+  twoHandHold: 0.22,
+  swipeMin: 0.012,       // palm NDC delta per frame
+  swipeGain: 19,
+  pointerSmooth: 0.25,
+  palmSmooth: 0.26,
+  warmupMs: 1500,
+  cooldownMs: 700,
 };
+
+const HAND_LINKS = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class GestureController {
   /**
-   * @param {{ video: HTMLVideoElement, canvas: HTMLCanvasElement, options?: Partial<typeof DEFAULTS> }} cfg
+   * @param {{ video: HTMLVideoElement, canvas: HTMLCanvasElement, options?: Partial<typeof DEFAULTS>, lowSpec?: boolean }} cfg
    */
   constructor({ video, canvas, options = {}, lowSpec = false }) {
     this.video = video;
@@ -52,22 +51,18 @@ export class GestureController {
     this.ctx = canvas.getContext('2d');
     this.opts = { ...DEFAULTS, ...options };
     this.lowSpec = lowSpec;
-    this.lastDetectAt = 0;
-
     this.listeners = new Map();
     this.mode = 'browse';
     this.running = false;
     this.landmarker = null;
-    this.drawingUtils = null;
-    this.HandLandmarker = null;
     this.stream = null;
     this.rafId = 0;
     this.lastVideoTime = -1;
-
-    this._resetTracking();
-    this.lastDiscreteAt = -Infinity;
+    this.lastDetectAt = 0;
+    this.lastTimestamp = 0;
     this._fps = { frames: 0, last: performance.now(), value: 0 };
     this._lastStatusAt = 0;
+    this._reset();
   }
 
   /* ------------------------------------------------------------ events */
@@ -80,10 +75,6 @@ export class GestureController {
     this.listeners.get(type)?.forEach((cb) => cb(payload));
   }
 
-  /**
-   * Low-spec: 320×240 camera, hand detection throttled to ~15 Hz.
-   * The velocity window widens automatically (see _velocityX).
-   */
   setLowSpec(on) {
     this.lowSpec = !!on;
     const track = this.stream?.getVideoTracks()[0];
@@ -96,77 +87,44 @@ export class GestureController {
       : { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user', frameRate: { ideal: 30 } };
   }
 
-  /** 'browse' (tree navigation) | 'modal' (wish card open) */
+  /** 'browse' (tree) | 'modal' (a letter is open: only the fist works) */
   setMode(mode) {
     if (mode === this.mode) return;
     this.mode = mode;
-    this.history = [];             // never let motion leak across modes
-    this.pinch.active = false;
-    this.pinch.frames = 0;
+    this.holds = { pinch: 0, fist: 0, open2: 0, fist2: 0 };
+    this.armed = { pinch: false, fist: false, two: false }; // the hand must change shape first
   }
 
-  _resetTracking() {
-    this.history = [];             // [{x, y, t}] palm centre samples
-    this.vxSmoothed = 0;
-    this.pinch = { active: false, frames: 0, released: true };
-    this.zone = null;              // 'left' | 'right' | null (joystick rotation zone)
-    this.zoneFrames = 0;
-    this.fist = { since: 0, misses: 0, armed: true };
-  }
-
-  /**
-   * Fist held for fistHoldMs fires once; the hand must open again before the next one.
-   * Works with a card open too (it closes the card).
-   * @returns {boolean} true while a fist is being held
-   */
-  _trackFist(lm, now) {
-    const f = this.fist;
-    if (isFist(lm)) {
-      f.misses = 0;
-      if (!f.since) f.since = now;
-      if (f.armed && now - f.since >= this.opts.fistHoldMs && this._cooldownReady(now)) {
-        f.armed = false;
-        this._fireDiscrete('fist', {}, now);
-      }
-      return true;
-    }
-    if (++f.misses >= 3) { // a few frames of tolerance for flickering detection
-      f.since = 0;
-      f.armed = true;
-    }
-    return false;
-  }
-
-  _cooldownReady(now) {
-    return now - this.lastDiscreteAt >= this.opts.cooldownMs;
-  }
-  _fireDiscrete(type, payload, now) {
-    this.lastDiscreteAt = now;
-    this.emit(type, payload);
+  _reset() {
+    this.history = [];
+    this.confirmed = 'NONE';
+    this.pointer = { x: 0, y: 0 };
+    this.palm = { x: 0, y: 0 };
+    this.holds = { pinch: 0, fist: 0, open2: 0, fist2: 0 };
+    this.armed = { pinch: true, fist: true, two: true };
+    this.lastDiscreteAt = -Infinity;
+    this.lastProcessAt = 0;
+    this.warmupUntil = performance.now() + this.opts.warmupMs;
   }
 
   /* ------------------------------------------------------------ lifecycle */
   async init() {
     if (this.landmarker) return;
-    const vision = await import('@mediapipe/tasks-vision');
-    const { FilesetResolver, HandLandmarker, DrawingUtils } = vision;
-    this.HandLandmarker = HandLandmarker;
-
+    const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
     let fileset;
     try {
       fileset = await FilesetResolver.forVisionTasks(WASM_BASE);
     } catch {
       fileset = await FilesetResolver.forVisionTasks(WASM_CDN_FALLBACK);
     }
-
     const make = (delegate) =>
       HandLandmarker.createFromOptions(fileset, {
         baseOptions: { modelAssetPath: MODEL_URL, delegate },
         runningMode: 'VIDEO',
         numHands: 2,
-        minHandDetectionConfidence: 0.6,
-        minHandPresenceConfidence: 0.6,
-        minTrackingConfidence: 0.5,
+        minHandDetectionConfidence: 0.4,
+        minHandPresenceConfidence: 0.4,
+        minTrackingConfidence: 0.4,
       });
     try {
       this.landmarker = await make('GPU');
@@ -174,7 +132,6 @@ export class GestureController {
       console.warn('[gesture] GPU delegate unavailable, falling back to CPU', e);
       this.landmarker = await make('CPU');
     }
-    this.drawingUtils = new DrawingUtils(this.ctx);
   }
 
   async start() {
@@ -184,12 +141,8 @@ export class GestureController {
       err.code = 'unsupported';
       throw err;
     }
-    // Ask for the camera first so the permission prompt appears immediately.
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: this._videoConstraints(),
-        audio: false,
-      });
+      this.stream = await navigator.mediaDevices.getUserMedia({ video: this._videoConstraints(), audio: false });
     } catch (e) {
       const err = new Error(e.message);
       err.code = e.name === 'NotAllowedError' ? 'denied' : 'camera';
@@ -203,16 +156,14 @@ export class GestureController {
       err.code = 'model';
       throw err;
     }
-
     this.video.srcObject = this.stream;
     this.video.muted = true;
     this.video.playsInline = true;
     await this.video.play();
     await new Promise((r) => (this.video.readyState >= 2 ? r() : this.video.addEventListener('loadeddata', r, { once: true })));
-
     this.canvas.width = this.video.videoWidth || 640;
     this.canvas.height = this.video.videoHeight || 480;
-    this._resetTracking();
+    this._reset();
     this.running = true;
     this.lastVideoTime = -1;
     this._loop();
@@ -229,9 +180,9 @@ export class GestureController {
     this._stopStream();
     if (this.video) this.video.srcObject = null;
     this.ctx?.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    this._resetTracking();
-    this.emit('rotate', { velocity: 0 });
-    this.emit('status', { hands: 0, posture: 'none', gesture: 'idle', fps: 0, cooldown: 0 });
+    this._reset();
+    this.emit('aim', null);
+    this.emit('status', { hands: 0, gesture: 'idle', fps: 0, cooldown: 0 });
   }
 
   destroy() {
@@ -246,22 +197,24 @@ export class GestureController {
     if (!this.running) return;
     this.rafId = requestAnimationFrame(this._loop);
     const v = this.video;
-    if (v.readyState < 2 || v.currentTime === this.lastVideoTime) return;
+    if (v.readyState < 2 || v.videoWidth === 0 || v.currentTime === this.lastVideoTime) return;
     const now = performance.now();
-    if (this.lowSpec && now - this.lastDetectAt < 66) return; // ~15 Hz inference
+    if (now - this.lastDetectAt < (this.lowSpec ? 66 : 33)) return;
     this.lastVideoTime = v.currentTime;
     this.lastDetectAt = now;
-
+    const ts = Math.max(Math.round(now), this.lastTimestamp + 1);
+    this.lastTimestamp = ts;
     let result;
     try {
-      result = this.landmarker.detectForVideo(v, now);
+      result = this.landmarker.detectForVideo(v, ts);
     } catch (e) {
-      console.warn('[gesture] detect failed', e);
+      console.warn('[gesture] frame skipped', e);
       return;
     }
     this._tickFps(now);
-    this._draw(result);
-    this._process(result.landmarks || [], now);
+    const hands = result?.landmarks || [];
+    this._draw(hands);
+    this._process(hands, now);
   };
 
   _tickFps(now) {
@@ -274,170 +227,158 @@ export class GestureController {
     }
   }
 
-  /* ------------------------------------------------------------ drawing */
-  _draw(result) {
+  /* ------------------------------------------------------------ drawing (canvas is CSS-mirrored) */
+  _draw(hands) {
     const { ctx, canvas } = this;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    // rotation zones (canvas is CSS-mirrored, so the user's LEFT is the raw RIGHT side)
-    if (this.mode === 'browse') {
-      const w = canvas.width, h = canvas.height, edge = this.opts.zoneInner * w;
-      const activeRaw = this.zoneFrames >= 2 ? (this.zone === 'left' ? 'right' : this.zone === 'right' ? 'left' : null) : null;
-      ctx.fillStyle = 'rgba(234,201,130,0.16)';
-      if (activeRaw === 'left') ctx.fillRect(0, 0, edge, h);
-      if (activeRaw === 'right') ctx.fillRect(w - edge, 0, edge, h);
-      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-      ctx.setLineDash([6, 6]);
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(edge, 0); ctx.lineTo(edge, h);
-      ctx.moveTo(w - edge, 0); ctx.lineTo(w - edge, h);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    if (!result.landmarks?.length) return;
-    const color = this.pinch.active ? '#eac982' : this.fist?.since ? '#f5c798' : '#a9d8b8';
-    for (const lm of result.landmarks) {
-      this.drawingUtils.drawConnectors(lm, this.HandLandmarker.HAND_CONNECTIONS, { color, lineWidth: 3 });
-      this.drawingUtils.drawLandmarks(lm, { color: '#ffffff', fillColor: color, lineWidth: 1, radius: 3 });
-    }
-    // highlight thumb & index tips (the pinch pair)
-    for (const lm of result.landmarks) {
-      for (const id of [LM.THUMB_TIP, LM.INDEX_TIP]) {
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    hands.forEach((lm, k) => {
+      const second = k > 0;
+      ctx.save();
+      ctx.strokeStyle = second ? 'rgba(92, 230, 208, 0.95)' : 'rgba(255, 224, 144, 0.96)';
+      ctx.shadowColor = second ? 'rgba(92, 230, 208, 0.85)' : 'rgba(255, 214, 116, 0.88)';
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      for (const [a, b] of HAND_LINKS) {
         ctx.beginPath();
-        ctx.arc(lm[id].x * canvas.width, lm[id].y * canvas.height, 6, 0, Math.PI * 2);
-        ctx.fillStyle = '#eac982';
+        ctx.moveTo(lm[a].x * w, lm[a].y * h);
+        ctx.lineTo(lm[b].x * w, lm[b].y * h);
+        ctx.stroke();
+      }
+      lm.forEach((p, i) => {
+        const tip = i === 4 || i === 8 || i === 12 || i === 16 || i === 20, key = i === 4 || i === 8;
+        ctx.beginPath();
+        ctx.arc(p.x * w, p.y * h, key ? 6.5 : tip ? 5 : 3.4, 0, Math.PI * 2);
+        ctx.fillStyle = key ? '#ffffff' : tip ? '#72f5dc' : '#f8dc92';
         ctx.fill();
-      }
-    }
+      });
+      ctx.restore();
+    });
   }
 
-  /* ------------------------------------------------------------ gesture logic */
-  _process(rawHands, now) {
-    const hands = rawHands.map(mirrorLandmarks); // user-perspective coordinates
-    let gesture = 'idle';
-    let posture = 'none';
+  /* ------------------------------------------------------------ classification */
+  /** Finger lengths relative to the palm (wrist → middle MCP), so it works at any distance. */
+  metrics(lm) {
+    const o = this.opts;
+    const palm = Math.max(0.05, dist(lm[0], lm[9]));
+    const r = [8, 12, 16, 20].map((i) => dist(lm[0], lm[i]) / palm);
+    return {
+      ratios: r,
+      thumbIndex: dist(lm[4], lm[8]) / palm,
+      extended: r.filter((x) => x > o.fingerExtended).length,
+      curled: r.filter((x) => x < o.fingerCurled + 0.08).length,
+    };
+  }
 
-    // ---------- no hands: decay everything
-    if (hands.length === 0) {
-      this._resetTracking();
-      this.emit('rotate', { velocity: 0 });
-      this._status(now, 0, posture, gesture);
+  classify(m) {
+    if (m.curled >= 4) return 'FIST';
+    if (m.thumbIndex < this.opts.pinchRatio && m.curled <= 2) return 'PINCH';
+    if (m.extended >= 3) return 'OPEN';
+    return 'POINT';
+  }
+
+  _confirm(g) {
+    const n = this.opts.confirmFrames;
+    this.history.push(g);
+    if (this.history.length > n) this.history.shift();
+    const counts = {};
+    for (const x of this.history) counts[x] = (counts[x] || 0) + 1;
+    let best = this.confirmed, top = 0;
+    for (const [k, c] of Object.entries(counts)) if (c > top) { best = k; top = c; }
+    if (top >= Math.ceil(n * 0.6)) this.confirmed = best;
+    return this.confirmed;
+  }
+
+  _fire(type, now, payload = {}) {
+    if (now - this.lastDiscreteAt < this.opts.cooldownMs) return false;
+    this.lastDiscreteAt = now;
+    this.emit(type, payload);
+    return true;
+  }
+
+  _process(hands, now) {
+    const o = this.opts;
+    const dt = Math.min(0.1, (now - (this.lastProcessAt || now)) / 1000) || 0.033;
+    this.lastProcessAt = now;
+    const warm = now < this.warmupUntil;
+
+    if (!hands.length) {
+      this._confirm('NONE');
+      this.holds = { pinch: 0, fist: 0, open2: 0, fist2: 0 };
+      this.armed = { pinch: true, fist: true, two: true };
+      this.emit('aim', null);
+      this._status(now, 0, 'idle');
       return;
     }
 
-    // ---------- TWO hands: ambiguous → do nothing until only one hand is visible
+    // ---- two hands: open both = scatter, fists both = gather
+    let both = null;
     if (hands.length >= 2) {
-      this.history = [];
-      this.pinch.active = false;
-      this.pinch.frames = 0;
-      this.zone = null;
-      this.zoneFrames = 0;
-      this.emit('rotate', { velocity: 0 });
-      this._status(now, hands.length, 'two_hands', 'two_hands');
-      return;
+      const a = this.metrics(hands[0]), b = this.metrics(hands[1]);
+      if (a.extended >= 3 && b.extended >= 3) both = 'open';
+      else if (a.curled >= 3 && b.curled >= 3) both = 'fist';
+    }
+    this.holds.open2 = both === 'open' ? this.holds.open2 + dt : 0;
+    this.holds.fist2 = both === 'fist' ? this.holds.fist2 + dt : 0;
+    if (!both) this.armed.two = true;
+    if (!warm && this.mode === 'browse' && this.armed.two) {
+      if (this.holds.open2 >= o.twoHandHold && this._fire('scatter', now)) this.armed.two = false;
+      else if (this.holds.fist2 >= o.twoHandHold && this._fire('gather', now)) this.armed.two = false;
     }
 
-    // ---------- card open: gestures are paused (use mouse / touch / keyboard on the card)
-    if (this.mode !== 'browse') {
-      const fist = this._trackFist(hands[0], now);
-      this.history = [];
-      this.vxSmoothed = 0;
-      this.pinch = { active: false, frames: 0, released: false }; // fingers must open again before the next pinch counts
-      this.emit('rotate', { velocity: 0 });
-      this._status(now, 1, fist ? 'fist' : 'none', fist ? 'fist' : 'paused');
-      return;
-    }
-
-    // ---------- ONE hand
+    // ---- first hand: aim, pinch, swipe, fist
     const lm = hands[0];
-    const palm = palmCenter(lm);
-    posture = isFist(lm) ? 'fist' : isOpenPalm(lm) ? 'open' : 'other';
-    const holdingFist = this._trackFist(lm, now);
+    const tip = lm[8], knuckle = lm[9];
+    if (!tip || !knuckle || !Number.isFinite(tip.x) || !Number.isFinite(knuckle.x)) return;
+    const m = this.metrics(lm);
+    const g = both ? (both === 'open' ? 'OPEN' : 'FIST') : this._confirm(this.classify(m));
 
-    // palm-centre history for velocity estimation
-    this.history.push({ x: palm.x, y: palm.y, t: now });
-    while (this.history.length && now - this.history[0].t > this.opts.historyMs) this.history.shift();
-    const vx = this._velocityX(now);
-    this.vxSmoothed += (vx - this.vxSmoothed) * 0.35; // EMA smoothing
+    const px = clamp(((1 - tip.x) * 2 - 1) * 1.22, -0.96, 0.96), py = clamp(-(tip.y * 2 - 1) * 1.15, -0.92, 0.92);
+    const prePinch = m.thumbIndex < o.prePinchRatio && m.curled <= 2;
+    if (!prePinch && g !== 'PINCH') {
+      this.pointer.x += (px - this.pointer.x) * o.pointerSmooth;
+      this.pointer.y += (py - this.pointer.y) * o.pointerSmooth;
+    }
+    const palmX = clamp(((1 - knuckle.x) * 2 - 1) * 1.18, -0.96, 0.96), palmY = clamp(-(knuckle.y * 2 - 1) * 1.12, -0.92, 0.92);
+    const before = this.palm.x;
+    this.palm.x += (palmX - this.palm.x) * o.palmSmooth;
+    this.palm.y += (palmY - this.palm.y) * o.palmSmooth;
+    const palmDx = this.palm.x - before;
 
-    // ---- pinch state machine with hysteresis + confirmation frames
-    const ratio = pinchRatio(lm);
-    if (!this.pinch.active) {
-      if (ratio > this.opts.pinchExit) this.pinch.released = true;
-      this.pinch.frames = ratio < this.opts.pinchEnter && posture !== 'fist' ? this.pinch.frames + 1 : 0;
-      if (this.pinch.frames >= this.opts.pinchConfirmFrames) {
-        this.pinch.active = true;
-        const handStill = Math.abs(this.vxSmoothed) < 0.6;
-        if (this.pinch.released && handStill && this._cooldownReady(now)) {
-          const mid = { x: (lm[LM.THUMB_TIP].x + lm[LM.INDEX_TIP].x) / 2, y: (lm[LM.THUMB_TIP].y + lm[LM.INDEX_TIP].y) / 2 };
-          this._fireDiscrete('pinch', mid, now);
-        }
-        this.pinch.released = false;
+    let status = g.toLowerCase();
+    if (both) status = both === 'open' ? 'both_open' : 'both_fist';
+
+    if (this.mode === 'browse') {
+      // aim with the index finger (not while both hands are spread or a fist is made)
+      this.emit('aim', both || g === 'FIST' ? null : { x: this.pointer.x, y: this.pointer.y, freeze: prePinch || g === 'PINCH' });
+
+      this.holds.pinch = g === 'PINCH' ? this.holds.pinch + dt : 0;
+      if (g !== 'PINCH') this.armed.pinch = true;
+      if (!warm && this.armed.pinch && this.holds.pinch >= o.pinchHold && this._fire('pinch', now)) this.armed.pinch = false;
+
+      if (!both && g === 'OPEN' && Math.abs(palmDx) > o.swipeMin) {
+        this.emit('spin', { impulse: palmDx * o.swipeGain });
+        status = 'swipe';
       }
-    } else if (ratio > this.opts.pinchExit) {
-      this.pinch.active = false;
-      this.pinch.frames = 0;
-      this.pinch.released = true;
-    }
-    if (this.pinch.active) posture = 'pinch';
-
-    // ---- continuous rotation (not while pinching)
-    if (!this.pinch.active) {
-      // (a) hand MOVING left/right → speed follows the hand
-      const moving = Math.abs(this.vxSmoothed) > this.opts.rotateDeadzone ? this.vxSmoothed : 0;
-      // (b) open palm HELD on the left/right side of the frame → steady spin ("joystick")
-      const zoneV = this._zoneVelocity(palm.x, posture);
-      const v = Math.abs(moving) >= Math.abs(zoneV) ? moving : zoneV;
-      this.emit('rotate', { velocity: v });
-      if (v !== 0) gesture = v > 0 ? 'rotate_right' : 'rotate_left';
     } else {
-      this.emit('rotate', { velocity: 0 });
-      gesture = 'pinch';
+      this.emit('aim', null);
+      if (status !== 'fist') status = 'paused';
     }
-    if (holdingFist && gesture === 'idle') gesture = 'fist';
 
-    this._status(now, 1, posture, gesture);
+    // one fist: close the letter / gather the tree
+    this.holds.fist = !both && g === 'FIST' ? this.holds.fist + dt : 0;
+    if (g !== 'FIST') this.armed.fist = true;
+    if (!warm && this.armed.fist && this.holds.fist >= o.fistHold && this._fire('fist', now)) this.armed.fist = false;
+
+    this._status(now, hands.length, warm ? 'warmup' : status);
   }
 
-  /**
-   * Joystick-style rotation: an open palm held in the left / right part of the frame spins the
-   * tree that way; the further out, the faster. Needs a few consecutive frames so a hand merely
-   * passing through the zone doesn't trigger it.
-   */
-  _zoneVelocity(x, posture) {
-    const { zoneInner, zoneMaxSpeed, zoneMinSpeed, zoneConfirmFrames } = this.opts;
-    let side = null;
-    if (posture === 'open' || posture === 'other') {
-      if (x < zoneInner) side = 'left';
-      else if (x > 1 - zoneInner) side = 'right';
-    }
-    this.zoneFrames = side && side === this.zone ? this.zoneFrames + 1 : side ? 1 : 0;
-    this.zone = side;
-    if (!side || this.zoneFrames < (this.lowSpec ? 2 : zoneConfirmFrames)) return 0;
-    const depth = Math.min(1, (side === 'left' ? zoneInner - x : x - (1 - zoneInner)) / (zoneInner - 0.05));
-    const speed = zoneMinSpeed + (zoneMaxSpeed - zoneMinSpeed) * depth;
-    return side === 'left' ? -speed : speed;
-  }
-
-  /** Least-squares slope of x(t) over the last ~150 ms → screen-widths per second. */
-  _velocityX(now) {
-    const pts = this.history.filter((p) => now - p.t <= (this.lowSpec ? 260 : 150));
-    if (pts.length < 3) return 0;
-    const n = pts.length;
-    let st = 0, sx = 0, stt = 0, stx = 0;
-    for (const p of pts) {
-      const t = (p.t - pts[0].t) / 1000;
-      st += t; sx += p.x; stt += t * t; stx += t * p.x;
-    }
-    const den = n * stt - st * st;
-    return den > 1e-9 ? (n * stx - st * sx) / den : 0;
-  }
-
-  _status(now, hands, posture, gesture) {
-    if (now - this._lastStatusAt < 100 && gesture === this._lastGesture) return; // ~10 Hz to keep Vue cheap
+  _status(now, hands, gesture) {
+    if (now - this._lastStatusAt < 100 && gesture === this._lastGesture) return; // ~10 Hz keeps Vue cheap
     this._lastStatusAt = now;
     this._lastGesture = gesture;
     const remaining = Math.max(0, this.opts.cooldownMs - (now - this.lastDiscreteAt));
-    this.emit('status', { hands, posture, gesture, fps: this._fps.value, cooldown: remaining / this.opts.cooldownMs });
+    this.emit('status', { hands, gesture, fps: this._fps.value, cooldown: remaining / this.opts.cooldownMs });
   }
 }

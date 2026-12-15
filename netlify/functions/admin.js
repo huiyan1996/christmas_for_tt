@@ -5,8 +5,7 @@
  *   GET    /api/admin?page=1&pageSize=50&q=...&status=pending|approved
  *                                                               → { items, total, page, pageSize, pendingCount }
  *   POST   /api/admin?action=moderate  { ids, status }        → { updated }   status: 'approved' | 'pending'
- *   PATCH  /api/admin?id=<id>           { nickname, ornamentType, originalLang, content{original,zh,en,th} }
- *                                       (a polaroid stays a polaroid; a prop cannot become one)
+ *   PATCH  /api/admin?id=<id>           { nickname, originalLang, content{original,zh,en,th} }
  *   DELETE /api/admin                   { ids: [...] }          → { deleted }
  *   POST   /api/admin?action=translate  { text }                → { originalLang, content }
  *
@@ -17,8 +16,8 @@ import { createHash } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import { getWishesCollection, getCollection } from '../lib/db.js';
 import { adminConfigured, checkPassword, issueToken, verifyToken, bearer } from '../lib/auth.js';
-import { validateAdminEdit, LIMITS, POLAROID } from '../lib/sanitize.js';
-import { photoProxyPath, deleteFromPicui } from '../lib/photo.js';
+import { validateAdminEdit, LIMITS } from '../lib/sanitize.js';
+import { photoSrc, deleteFromPicui } from '../lib/photo.js';
 import { translateToAll } from '../lib/translate.js';
 
 const MAX_BODY_BYTES = 256 * 1024;
@@ -63,7 +62,7 @@ function toAdminWish(doc) {
     updatedAt: iso(doc.updatedAt),
     nickname: doc.nickname,
     ornamentType: doc.ornamentType,
-    photo: doc.photo?.url ? { src: photoProxyPath(doc.photo.url) } : null,
+    photo: photoSrc(doc.photo) ? { src: photoSrc(doc.photo) } : null,
     originalLang: doc.originalLang,
     content: doc.content || {},
     translationStatus: doc.translationStatus || null,
@@ -128,11 +127,6 @@ async function edit(event) {
   if (!check.ok) return reply(400, { error: 'validation', fields: check.errors });
 
   const col = await getWishesCollection();
-  const current = await col.findOne({ _id: new ObjectId(id) }, { projection: { ornamentType: 1 } });
-  if (!current) return reply(404, { error: 'not_found' });
-  if ((current.ornamentType === POLAROID) !== (check.value.ornamentType === POLAROID)) {
-    return reply(400, { error: 'validation', fields: { ornamentType: 'invalid' } });
-  }
   const res = await col.findOneAndUpdate(
     { _id: new ObjectId(id) },
     { $set: { ...check.value, translationStatus: { edited: 'admin' }, updatedAt: new Date() } }, // createdAt never changes

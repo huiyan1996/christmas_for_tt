@@ -1,4 +1,4 @@
-import { photoProxyPath } from './photo.js';
+import { photoSrc } from './photo.js';
 
 export const JSON_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -24,7 +24,7 @@ export function toPublicWish(doc) {
     originalLang: doc.originalLang,
     content: doc.content,
     ornamentType: doc.ornamentType,
-    ...(doc.photo?.url ? { photo: { src: photoProxyPath(doc.photo.url) } } : {}),
+    ...(photoSrc(doc.photo) ? { photo: { src: photoSrc(doc.photo) } } : {}),
     createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : doc.createdAt,
   };
 }

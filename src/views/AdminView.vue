@@ -8,8 +8,7 @@
  */
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useI18n } from '../i18n/index.js';
-import OrnamentIcon from '../components/OrnamentIcon.vue';
-import { ORNAMENT_TYPES, ORNAMENT_COLORS, LIMITS, POLAROID } from '../constants.js';
+import { LIMITS } from '../constants.js';
 import { adminToken, login, logout, listWishes, updateWish, deleteWishes, moderateWishes, retranslate, AdminError } from '../api/admin.js';
 
 const { t, locale } = useI18n();
@@ -161,7 +160,7 @@ const selectedPending = computed(() => items.value.filter((w) => selected.value.
 
 /* ------------------------------------------------------------------ edit */
 const editing = ref(null); // the wish being edited (original object)
-const form = reactive({ nickname: '', ornamentType: 'gold_bell', originalLang: 'zh', content: { original: '', zh: '', en: '', th: '' } });
+const form = reactive({ nickname: '', originalLang: 'zh', content: { original: '', zh: '', en: '', th: '' } });
 const formErrors = ref({});
 const saving = ref(false);
 const translating = ref(false);
@@ -175,7 +174,6 @@ function openEdit(w) {
   editing.value = w;
   Object.assign(form, {
     nickname: w.nickname || '',
-    ornamentType: w.ornamentType === POLAROID || ORNAMENT_TYPES.includes(w.ornamentType) ? w.ornamentType : 'gold_bell',
     originalLang: LANGS.includes(w.originalLang) ? w.originalLang : 'other',
     content: { original: '', zh: '', en: '', th: '', ...w.content },
   });
@@ -317,7 +315,7 @@ onBeforeUnmount(() => {
           </span>
           <span class="name">
             <a v-if="w.photo" class="thumb" :href="w.photo.src" target="_blank" rel="noopener" :title="t('admin.photo')"><img :src="w.photo.src" alt="" loading="lazy" /></a>
-            <OrnamentIcon v-else :type="w.ornamentType" :size="26" />
+            <span v-else class="thumb none" />
             <b>{{ w.nickname }}</b>
             <em class="status" :class="w.status">{{ t(w.status === 'pending' ? 'admin.statusPending' : 'admin.statusApproved') }}</em>
           </span>
@@ -372,26 +370,10 @@ onBeforeUnmount(() => {
             </label>
           </div>
 
-          <div v-if="form.ornamentType === POLAROID" class="field polaroid-note">
-            <span>{{ t('admin.ornament') }}</span>
-            <p><img v-if="editing.photo" :src="editing.photo.src" alt="" /> {{ t('ornaments.polaroid') }} · <small>{{ t('admin.polaroidFixed') }}</small></p>
+          <div v-if="editing.photo" class="field polaroid-note">
+            <span>{{ t('admin.photo') }}</span>
+            <p><img :src="editing.photo.src" alt="" /></p>
           </div>
-          <fieldset v-else class="field">
-            <legend>{{ t('admin.ornament') }}</legend>
-            <div class="orns">
-              <label
-                v-for="o in ORNAMENT_TYPES"
-                :key="o"
-                class="orn"
-                :class="{ on: form.ornamentType === o }"
-                :style="{ '--accent': ORNAMENT_COLORS[o] }"
-                :title="t('ornaments.' + o)"
-              >
-                <input v-model="form.ornamentType" type="radio" name="orn" :value="o" class="sr-only" />
-                <OrnamentIcon :type="o" :size="30" />
-              </label>
-            </div>
-          </fieldset>
 
           <label class="field">
             <span>{{ t('admin.original') }} <em>{{ len(form.content.original) }}</em></span>
@@ -440,7 +422,7 @@ input, textarea, select {
   width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--glass-border);
   background: rgba(0, 0, 0, .3); color: var(--text); outline: none; font: inherit;
 }
-input:focus, textarea:focus, select:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(234, 201, 130, .18); }
+input:focus, textarea:focus, select:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(245, 215, 142, .18); }
 select option { background: #0e1834; }
 textarea { resize: vertical; line-height: 1.55; }
 .invalid { border-color: #ff6b6b !important; }
@@ -470,7 +452,7 @@ textarea { resize: vertical; line-height: 1.55; }
   padding: 12px 14px; border-top: 1px solid rgba(255, 255, 255, .07);
 }
 .row.head { border-top: 0; background: rgba(255, 255, 255, .06); font-size: 12.5px; font-weight: 700; color: var(--text-dim); align-items: center; }
-.row.checked { background: rgba(234, 201, 130, .08); }
+.row.checked { background: rgba(245, 215, 142, .08); }
 .right { text-align: right; }
 .m-only { display: none; }
 .cb { display: grid; place-items: center; height: 24px; cursor: pointer; }
@@ -482,20 +464,19 @@ textarea { resize: vertical; line-height: 1.55; }
 .name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status { font-style: normal; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 .status.pending { color: #1d1606; background: #eac982; }
-.status.approved { color: #9fe0b8; background: rgba(120, 200, 150, .14); }
+.status.approved { color: #8fe9d8; background: rgba(69, 232, 207, .12); }
 .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
 .tabs button {
   display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; font-size: 13.5px;
   border: 1px solid var(--glass-border); background: transparent; color: var(--text-dim); cursor: pointer; transition: .2s;
 }
-.tabs button.active { color: var(--text); background: rgba(234, 201, 130, .16); border-color: rgba(234, 201, 130, .5); }
+.tabs button.active { color: var(--text); background: rgba(245, 215, 142, .16); border-color: rgba(245, 215, 142, .5); }
 .badge { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #e0574f; color: #fff; font-size: 11.5px; text-align: center; }
 .btn.sm.approve { color: #1d1606; background: linear-gradient(135deg, #f1d79a, #d7a85d); border-color: transparent; }
-.thumb { flex: 0 0 auto; display: block; width: 30px; height: 36px; padding: 2px 2px 6px; background: #a78452; border-radius: 2px; }
+.thumb { flex: 0 0 auto; display: block; width: 30px; height: 36px; padding: 2px 2px 6px; background: #f6efe0; border-radius: 2px; }
 .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .polaroid-note p { margin: 4px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.polaroid-note img { width: 44px; height: 44px; object-fit: cover; border: 3px solid #a78452; border-radius: 2px; }
-.polaroid-note small { color: var(--text-dim); }
+.polaroid-note img { width: 90px; height: 120px; object-fit: cover; border: 3px solid #f6efe0; border-radius: 2px; }
 .msgs p { margin: 0 0 4px; display: flex; gap: 8px; font-size: 13.5px; line-height: 1.5; }
 .msgs i { flex: 0 0 38px; font-style: normal; font-size: 11px; font-weight: 700; color: var(--text-dim); padding-top: 2px; }
 .msgs i.orig { color: var(--gold); }
@@ -516,10 +497,6 @@ textarea { resize: vertical; line-height: 1.55; }
 .field { display: block; margin: 12px 0 0; border: 0; padding: 0; }
 .field > span, .field legend { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; margin-bottom: 6px; padding: 0; }
 .field em { font-style: normal; font-weight: 400; color: var(--text-dim); font-size: 12px; }
-.orns { display: flex; gap: 8px; flex-wrap: wrap; }
-.orn { width: 50px; height: 50px; display: grid; place-items: center; border-radius: 12px; cursor: pointer; border: 1px solid var(--glass-border); background: rgba(255, 255, 255, .05); transition: .15s; }
-.orn.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent); }
-.orn:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
 .retr { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
 .dlg-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; position: sticky; bottom: -20px; padding: 12px 0 4px; background: linear-gradient(transparent, rgba(14, 24, 52, .95) 30%); }
 

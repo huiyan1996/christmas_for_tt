@@ -4,11 +4,10 @@ import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from '../i18n/index.js';
 import { fetchWishes } from '../api/wishes.js';
 import { isLowSpec, reportFps, resetFpsMonitor } from '../perf.js';
-import { POLAROID } from '../constants.js';
+import { sfx, sfxOn } from '../sfx.js';
 import GesturePanel from '../components/GesturePanel.vue';
 import WishModal from '../components/WishModal.vue';
 import { focusLayout } from '../three/focusLayout.js';
-import OrnamentIcon from '../components/OrnamentIcon.vue';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -32,8 +31,8 @@ const focused = computed(() => currentIndex.value >= 0);
 const currentWish = computed(() => wishes.value[currentIndex.value] || null);
 const gestureMode = computed(() => (focused.value ? 'modal' : 'browse'));
 const hoverWish = computed(() => (hover.value ? wishes.value[hover.value.index] : null));
-const photoCount = computed(() => wishes.value.filter((w) => w.ornamentType === POLAROID && w.photo?.src).length);
-const hintKey = computed(() => (focused.value ? 'focus' : scattered.value ? 'orbit' : 'tree'));
+const coarse = window.matchMedia('(pointer: coarse)').matches;
+const hintKey = computed(() => (focused.value ? 'focus' : coarse ? 'touch' : scattered.value ? 'orbit' : 'tree'));
 const statusText = computed(() => {
   const n = String(wishes.value.length).padStart(2, '0');
   if (focused.value) return `WISH ${String(currentIndex.value + 1).padStart(2, '0')} / ${n}`;
@@ -43,12 +42,14 @@ const statusText = computed(() => {
 /* -------------------------------------------------- focus / scatter */
 function openWish(i) {
   if (i < 0 || i >= wishes.value.length) return;
+  if (i !== currentIndex.value) sfx.open();
   currentIndex.value = i;
   hover.value = null;
   scene.value?.focus(i);
 }
 function closeWish() {
   if (!focused.value) return;
+  sfx.close();
   currentIndex.value = -1;
   scene.value?.clearFocus();
   if (route.query.wish) router.replace({ query: {} });
@@ -59,7 +60,7 @@ const onResize = () => (viewport.value = { w: window.innerWidth, h: window.inner
 const letterAnchor = computed(() => focusLayout(viewport.value.w, viewport.value.h));
 
 // soft out-of-focus lights behind a focused wish (fixed pattern, so it never jumps)
-const BOKEH_COLORS = ['234,201,130', '255,214,150', '196,72,60', '120,190,140', '255,236,200'];
+const BOKEH_COLORS = ['245,215,142', '255,180,92', '69,232,207', '255,236,200', '140,170,255'];
 const bokeh = Array.from({ length: 22 }, (_, i) => {
   const r = (n) => ((Math.sin(i * 12.9898 + n * 78.233) * 43758.5453) % 1 + 1) % 1;
   const side = i % 2 ? 1 : -1;
@@ -81,6 +82,7 @@ function step(delta) {
   openWish((currentIndex.value + delta + n) % n);
 }
 function setScattered(on) {
+  if (on !== scattered.value) sfx.scatter(on);
   scattered.value = on;
   scene.value?.setScattered(on);
   if (on) closeWish();
@@ -103,25 +105,40 @@ function wakeHint() {
 watch(hintKey, wakeHint);
 
 /* -------------------------------------------------- gestures */
-function onGestureRotate(v) {
-  if (!focused.value) scene.value?.setGestureVelocity(v);
+function onGestureAim(p) {
+  scene.value?.setAim(p && !focused.value ? { x: p.x, y: p.y } : null, { freeze: !!p?.freeze });
+}
+function onGestureSpin(impulse) {
+  if (!focused.value) scene.value?.addSpin(impulse);
 }
 function onGesturePinch() {
   if (focused.value) return;
-  const idx = scene.value?.pickNearestToCenter() ?? -1;
-  if (idx >= 0) {
-    showToast(t('gesture.fired.pinch'));
-    openWish(idx);
-  } else showToast(t('tree.noTarget'), 'warn');
+  const idx = scene.value?.openLocked() ?? -1; // opens through onItemClick
+  if (idx >= 0) showToast(t('gesture.fired.pinch'));
+  else showToast(t('tree.noTarget'), 'warn');
 }
 function onGestureFist() {
-  showToast(t('gesture.fired.fist'));
-  if (focused.value) closeWish();
-  else toggleScatter();
+  if (focused.value) {
+    showToast(t('gesture.fired.fist'));
+    closeWish();
+  } else if (scattered.value) {
+    showToast(t('gesture.fired.gather'));
+    setScattered(false);
+  }
+}
+function onGestureScatter() {
+  if (focused.value || scattered.value) return;
+  showToast(t('gesture.fired.scatter'));
+  setScattered(true);
+}
+function onGestureGather() {
+  if (!scattered.value) return;
+  showToast(t('gesture.fired.gather'));
+  setScattered(false);
 }
 function onCameraChange(on) {
   cameraOn.value = on;
-  if (!on) scene.value?.setGestureVelocity(0);
+  if (!on) scene.value?.releaseAim();
 }
 
 /* -------------------------------------------------- keyboard */
@@ -174,8 +191,8 @@ watch(focused, (f) => document.body.classList.toggle('tree-focus', f));
 
 onMounted(async () => {
   try {
-    const { KeepsakeTree } = await import('../three/KeepsakeTree.js');
-    scene.value = new KeepsakeTree(sceneEl.value, {
+    const { CyberTree } = await import('../three/CyberTree.js');
+    scene.value = new CyberTree(sceneEl.value, {
       onItemClick: (i) => (currentIndex.value === i ? closeWish() : openWish(i)),
       onBackgroundClick: () => (focused.value ? closeWish() : toggleScatter()),
       onHover: (info) => (hover.value = focused.value ? null : info),
@@ -238,7 +255,6 @@ onBeforeUnmount(() => {
         <p class="count">
           <template v-if="wishes.length">
             {{ t('tree.count', { n: wishes.length }) }}
-            <small v-if="photoCount">· {{ t('tree.photoCount', { n: photoCount }) }}</small>
           </template>
           <template v-else-if="!loading">{{ t('tree.empty') }}</template>
         </p>
@@ -246,6 +262,9 @@ onBeforeUnmount(() => {
         <div class="dock-actions">
           <button type="button" class="pill" :class="{ active: scattered }" :aria-pressed="scattered" @click.stop="toggleScatter">
             {{ scattered ? t('tree.gather') : t('tree.scatter') }}
+          </button>
+          <button type="button" class="pill icon" :aria-pressed="sfxOn" :title="sfxOn ? t('tree.sfxOn') : t('tree.sfxOff')" @click.stop="sfxOn = !sfxOn">
+            {{ sfxOn ? '🔊' : '🔇' }}
           </button>
           <RouterLink to="/submit" class="pill primary">{{ t('tree.makeWish') }}</RouterLink>
         </div>
@@ -259,16 +278,11 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- gesture crosshair (centre of screen) -->
-    <div v-if="cameraOn && !focused" class="crosshair" aria-hidden="true">
-      <span class="ring" /><span class="dot" />
-      <small>{{ t('gesture.crosshair') }}</small>
-    </div>
-
-    <!-- hover tooltip -->
-    <div v-if="hoverWish && !focused" class="tooltip" :style="{ left: hover.x + 'px', top: hover.y + 'px' }">
-      <OrnamentIcon :type="hoverWish.ornamentType" :size="20" />
-      <span>{{ hoverWish.nickname }}</span>
+    <!-- lock label: follows the polaroid the magic wand is locked onto -->
+    <div v-if="hoverWish && !focused" class="lock-tag" :style="{ left: hover.x + 'px', top: hover.y + 'px' }">
+      <i>✦ {{ t('tree.lockTag') }}</i>
+      <b>{{ hoverWish.nickname }}</b>
+      <small>NO. {{ String(hover.index + 1).padStart(2, '0') }}</small>
     </div>
 
     <Transition name="toast">
@@ -291,9 +305,12 @@ onBeforeUnmount(() => {
     <GesturePanel
       :mode="gestureMode"
       :auto-collapse="focused"
-      @rotate="onGestureRotate"
+      @aim="onGestureAim"
+      @spin="onGestureSpin"
       @pinch="onGesturePinch"
       @fist="onGestureFist"
+      @scatter="onGestureScatter"
+      @gather="onGestureGather"
       @active-change="onCameraChange"
     />
   </main>
@@ -306,7 +323,7 @@ onBeforeUnmount(() => {
 .scene-note { position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 6; color: var(--text-dim); font-size: 13px; }
 .scrim {
   position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .9s ease;
-  background: radial-gradient(ellipse at 50% 46%, rgba(0, 23, 17, 0) 24%, rgba(0, 14, 10, .65));
+  background: radial-gradient(ellipse at 50% 46%, rgba(4, 8, 16, 0) 24%, rgba(4, 8, 16, .65));
 }
 .focused .scrim { opacity: 1; }
 
@@ -315,7 +332,7 @@ onBeforeUnmount(() => {
 .focused .bokeh { opacity: 1; }
 .bokeh .halo {
   position: absolute; left: 50%; top: 52%; width: min(1100px, 90vw); height: 80vh; transform: translate(-50%, -50%);
-  background: radial-gradient(ellipse at center, rgba(234, 201, 130, .13), rgba(234, 201, 130, .04) 45%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(245, 215, 142, .12), rgba(69, 232, 207, .035) 45%, transparent 70%);
   animation: halo 7s ease-in-out infinite alternate;
 }
 .bokeh i {
@@ -335,7 +352,7 @@ onBeforeUnmount(() => {
 /* ---------- intro */
 .intro {
   position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; cursor: pointer;
-  background: radial-gradient(ellipse at 50% 46%, rgba(234, 201, 130, .08), transparent 40%), rgba(0, 23, 17, .82);
+  background: radial-gradient(ellipse at 50% 46%, rgba(245, 215, 142, .08), transparent 40%), rgba(6, 12, 24, .84);
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
 }
 .intro-inner { width: min(860px, 92vw); text-align: center; }
@@ -346,7 +363,8 @@ h1 {
   font-size: clamp(42px, 7.6vw, 92px); line-height: 1.1; letter-spacing: -.03em; color: #fff8e8; animation-delay: .25s !important;
 }
 h1 em { font-style: normal; color: var(--gold); }
-.orn { width: 36px; height: 1px; background: rgba(234, 201, 130, .38); margin: 30px auto 0; animation-delay: .5s !important; }
+h1:lang(en) { font-size: clamp(30px, 5.4vw, 72px); letter-spacing: -.02em; } /* longer English lines stay on one line each */
+.orn { width: 36px; height: 1px; background: rgba(245, 215, 142, .38); margin: 30px auto 0; animation-delay: .5s !important; }
 .intro-text { max-width: 520px; margin: 24px auto 0; font-size: clamp(14px, 1.3vw, 17px); line-height: 1.9; color: rgba(243, 238, 225, .76); letter-spacing: .03em; animation-delay: .65s !important; }
 @keyframes rise { to { opacity: 1; transform: none; } }
 .intro-leave-active { transition: opacity .9s ease; }
@@ -360,38 +378,41 @@ h1 em { font-style: normal; color: var(--gold); }
 .count { margin: 0; font-family: var(--serif); font-size: 17px; color: #f1e4c6; letter-spacing: .04em; }
 .count small { font-family: var(--font); font-size: 12px; color: var(--text-dim); letter-spacing: .02em; }
 .demo { margin: 0; font-size: 12px; color: #f5c798; }
-.count, .demo { text-shadow: 0 1px 10px rgba(0, 17, 11, .95), 0 0 2px rgba(0, 17, 11, .9); }
+.count, .demo { text-shadow: 0 1px 10px rgba(4, 8, 16, .95), 0 0 2px rgba(4, 8, 16, .9); }
 .dock-actions { display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 12px 32px rgba(0, 0, 0, .32); pointer-events: auto; }
 .pill {
   border: 1px solid transparent; background: transparent; color: rgba(243, 238, 225, .82); border-radius: 999px;
   padding: 9px 16px; font-size: 12.5px; letter-spacing: .05em; transition: all .28s var(--ease); white-space: nowrap; text-decoration: none;
 }
-.pill:hover { color: #fff8e8; background: rgba(234, 201, 130, .12); }
-.pill.active { color: #fae6b7; background: rgba(234, 201, 130, .18); border-color: rgba(234, 201, 130, .46); }
-.pill.primary { color: #1a2115; font-weight: 650; background: linear-gradient(115deg, #f1d79b, #d7a85d); border-color: #efd799; box-shadow: inset 0 1px rgba(255, 243, 205, .4); }
+.pill:hover { color: #fff8e8; background: rgba(245, 215, 142, .12); }
+.pill.active { color: #fae6b7; background: rgba(245, 215, 142, .18); border-color: rgba(245, 215, 142, .46); }
+.pill.icon { padding: 9px 11px; }
+.pill.primary { color: #0b1528; font-weight: 650; background: linear-gradient(115deg, #f1d79b, #d7a85d); border-color: #efd799; box-shadow: inset 0 1px rgba(255, 243, 205, .4); }
 .pill.primary:hover { background: #f3d89c; }
-.status { display: flex; align-items: center; gap: 10px; font-size: 10px; letter-spacing: .16em; color: rgba(234, 201, 130, .55); font-variant-numeric: tabular-nums; }
+.status { display: flex; align-items: center; gap: 10px; font-size: 10px; letter-spacing: .16em; color: rgba(245, 215, 142, .55); font-variant-numeric: tabular-nums; }
 .status::before { content: ''; width: 18px; height: 1px; background: var(--gold); opacity: .7; }
 .hint {
   position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center;
   font-size: 11px; letter-spacing: .06em; color: rgba(243, 238, 225, .52); white-space: nowrap; transition: opacity 1.5s ease;
 }
-.hint b { font-weight: 400; color: rgba(234, 201, 130, .72); }
+.hint b { font-weight: 400; color: rgba(245, 215, 142, .72); }
 .hint.dim { opacity: 0; }
 
-.crosshair { position: fixed; left: 50%; top: 50%; z-index: 20; transform: translate(-50%, -50%); pointer-events: none; display: grid; place-items: center; }
-.crosshair .ring { width: 64px; height: 64px; border-radius: 50%; border: 1.5px dashed rgba(234, 201, 130, .85); animation: spin 6s linear infinite; box-shadow: 0 0 24px rgba(234, 201, 130, .3); }
-.crosshair .dot { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); top: 28px; }
-.crosshair small { margin-top: 8px; font-size: 12px; color: var(--gold); text-shadow: 0 1px 4px #000; white-space: nowrap; }
-
-.tooltip {
-  position: absolute; z-index: 25; transform: translate(14px, -120%); padding: 6px 12px; border-radius: 999px; display: flex; gap: 6px; align-items: center;
-  font-size: 12.5px; pointer-events: none; color: #f1e4c6; background: rgba(14, 38, 28, .9); border: 1px solid rgba(164, 142, 93, .55);
+.lock-tag {
+  position: absolute; z-index: 25; transform: translate(-50%, -100%); padding: 6px 12px 6px 10px; border-radius: 10px;
+  display: flex; gap: 8px; align-items: baseline; pointer-events: none; white-space: nowrap;
+  color: #fbeccb; background: rgba(8, 16, 32, .82); border: 1px solid rgba(245, 215, 142, .55);
+  box-shadow: 0 0 18px rgba(245, 215, 142, .22), inset 0 0 12px rgba(245, 215, 142, .08);
+  animation: tag-in .25s var(--ease);
 }
+.lock-tag i { font-style: normal; font-size: 10px; letter-spacing: .16em; color: var(--gold); text-transform: uppercase; }
+.lock-tag b { font-weight: 600; font-size: 13px; }
+.lock-tag small { font-size: 10.5px; letter-spacing: .08em; color: rgba(245, 215, 142, .7); }
+@keyframes tag-in { from { opacity: 0; transform: translate(-50%, -80%); } }
 
 .toast {
   position: fixed; z-index: 55; left: 50%; top: 82px; transform: translateX(-50%); padding: 10px 18px; border-radius: 999px;
-  border: 1px solid rgba(164, 142, 93, .65); background: rgba(14, 38, 28, .92); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(245, 215, 142, .5); background: rgba(8, 16, 32, .92); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
   color: #f1e4c6; font-size: 13px; letter-spacing: .03em; box-shadow: 0 8px 30px rgba(0, 0, 0, .45);
 }
 .toast.warn { color: #f5c798; }

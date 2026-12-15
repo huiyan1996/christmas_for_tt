@@ -1,7 +1,7 @@
 /**
  * POST /api/wishes  (also /api/create-wish)
- * Body: { nickname, message, ornamentType, photo?: { url, sig, key }, website? (honeypot) }
- *   ornamentType 'polaroid' needs a photo signed by /api/upload.
+ * Body: { nickname, message, photo: { preset } | { url, sig, key }, website? (honeypot) }
+ *   Every wish is a polaroid: a built-in preset photo or an upload signed by /api/upload.
  *
  * Flow: validate + sanitise → rate-limit → auto-translate (zh/en/th) → insert as 'pending' → 201
  *   A new wish only appears on the public tree after an admin approves it (/api/admin).
@@ -69,7 +69,7 @@ export const handler = async (event, context) => {
       originalLang,
       content,
       ornamentType,
-      ...(photo ? { photo } : {}),
+      photo,
       translationStatus,
       status: 'pending',
       ipHash,

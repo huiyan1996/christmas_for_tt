@@ -12,7 +12,7 @@ const props = defineProps({
   mode: { type: String, default: 'browse' }, // 'browse' | 'modal'
   autoCollapse: { type: Boolean, default: false }, // e.g. small screens while a card is open
 });
-const emit = defineEmits(['rotate', 'pinch', 'fist', 'active-change']);
+const emit = defineEmits(['aim', 'spin', 'pinch', 'fist', 'scatter', 'gather', 'active-change']);
 const { t } = useI18n();
 
 const videoEl = ref(null);
@@ -20,23 +20,21 @@ const canvasEl = ref(null);
 const expanded = ref(false); // a small pill until opened: keeps the tree view clean
 const state = ref('off'); // off | loading | on | error
 const errorKey = ref('');
-const status = ref({ hands: 0, posture: 'none', gesture: 'idle', fps: 0, cooldown: 0 });
+const status = ref({ hands: 0, gesture: 'idle', fps: 0, cooldown: 0 });
 let controller = null;
 
 const legend = computed(() => [
-  { key: 'rotate', icon: '🖐️↔️', active: props.mode === 'browse' },
-  { key: 'pinch', icon: '🤏', active: props.mode === 'browse' },
+  { key: 'aim', icon: '☝️', active: props.mode === 'browse' },
+  { key: 'pinch', icon: '👌', active: props.mode === 'browse' },
+  { key: 'swipe', icon: '🖐️', active: props.mode === 'browse' },
+  { key: 'scatter', icon: '👐', active: props.mode === 'browse' },
+  { key: 'gather', icon: '✊✊', active: props.mode === 'browse' },
   { key: 'fist', icon: '✊', active: true },
 ]);
 
 const statusText = computed(() => t('gesture.state.' + status.value.gesture));
-const highlightKey = computed(() => {
-  const g = status.value.gesture;
-  if (g.startsWith('rotate')) return 'rotate';
-  if (g === 'pinch') return 'pinch';
-  if (g === 'fist') return 'fist';
-  return '';
-});
+const HIGHLIGHT = { point: 'aim', pinch: 'pinch', swipe: 'swipe', open: 'swipe', both_open: 'scatter', both_fist: 'gather', fist: 'fist' };
+const highlightKey = computed(() => HIGHLIGHT[status.value.gesture] || '');
 
 async function toggleCamera() {
   if (state.value === 'on' || state.value === 'loading') return stopCamera();
@@ -46,9 +44,12 @@ async function toggleCamera() {
   try {
     if (!controller) {
       controller = new GestureController({ video: videoEl.value, canvas: canvasEl.value, lowSpec: isLowSpec.value });
-      controller.on('rotate', (p) => emit('rotate', p.velocity));
-      controller.on('pinch', (p) => emit('pinch', p));
+      controller.on('aim', (p) => emit('aim', p));
+      controller.on('spin', (p) => emit('spin', p.impulse));
+      controller.on('pinch', () => emit('pinch'));
       controller.on('fist', () => emit('fist'));
+      controller.on('scatter', () => emit('scatter'));
+      controller.on('gather', () => emit('gather'));
       controller.on('status', (s) => (status.value = s));
     }
     controller.setMode(props.mode);
@@ -141,10 +142,10 @@ onBeforeUnmount(() => {
 .dot.loading { background: var(--gold); animation: blink 1s infinite; }
 .dot.error { background: #ff5a5a; }
 .gp-body { margin-top: 10px; }
-.cam { position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; background: #04120d; border: 1px solid var(--glass-border); }
+.cam { position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; background: #050b18; border: 1px solid var(--glass-border); }
 .cam video, .cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 .cam video { opacity: 0; }
-.cam.live video { opacity: .85; }
+.cam.live video { opacity: .55; }
 .cam-placeholder { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 14px; font-size: 13px; color: var(--text-dim); }
 .cam-placeholder .err { color: #ff9a9a; }
 .cam-status { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; padding: 6px 10px; font-size: 12px; background: linear-gradient(transparent, rgba(0, 0, 0, .7)); }
@@ -154,9 +155,9 @@ onBeforeUnmount(() => {
 .privacy { font-size: 11px; color: var(--text-dim); margin: 8px 2px 4px; }
 h4 { margin: 12px 0 6px; font-size: 13px; color: var(--gold); }
 .legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.legend li { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 10px; background: rgba(234, 201, 130, .05); transition: .2s; }
+.legend li { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 10px; background: rgba(245, 215, 142, .05); transition: .2s; }
 .legend li.dim { opacity: .45; }
-.legend li.hit { background: rgba(234, 201, 130, .22); box-shadow: inset 0 0 0 1px rgba(234, 201, 130, .6); opacity: 1; }
+.legend li.hit { background: rgba(245, 215, 142, .22); box-shadow: inset 0 0 0 1px rgba(245, 215, 142, .6); opacity: 1; }
 .legend .ico { font-size: 20px; width: 40px; text-align: center; flex-shrink: 0; }
 .legend .txt { display: flex; flex-direction: column; font-size: 12.5px; line-height: 1.35; }
 .legend small { color: var(--text-dim); font-size: 11.5px; }

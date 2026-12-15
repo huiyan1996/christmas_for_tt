@@ -126,7 +126,11 @@ async function paginate() {
   if (!vp || !el || my !== seq) return;
   lastWidth = vp.clientWidth;
   const lineH = parseFloat(getComputedStyle(el).lineHeight) || 30;
-  const maxH = Math.ceil(lineH * (narrowQuery.matches ? 5 : 7)) + 1; // whole lines only
+  // whole lines only; on wide screens as many as the window height comfortably allows
+  const lines = narrowQuery.matches
+    ? Math.max(5, Math.min(8, Math.floor((innerHeight * 0.42 - 170) / lineH))) // letter sits below the photo
+    : Math.max(6, Math.min(12, Math.floor((innerHeight * 0.78 - 190) / lineH)));
+  const maxH = Math.ceil(lineH * lines) + 1;
   if (el.scrollHeight <= maxH + 2) return; // fits on one page
   pageW.value = vp.clientWidth;
   pageH.value = maxH;
@@ -222,7 +226,10 @@ const onTouchEnd = (e) => {
 
           <header class="letter-head">
             <p class="dear">{{ t('card.from', { name: wish.nickname }) }}</p>
-            <p class="meta">{{ t('ornaments.' + wish.ornamentType) }} · {{ dateText }}</p>
+            <p class="meta">
+              {{ dateText }}<template v-if="wish.originalLang && wish.originalLang !== 'other'">
+                · {{ t('card.origLang', { lang: t('langNames.' + wish.originalLang) }) }}</template>
+            </p>
           </header>
 
           <blockquote class="body" :lang="cardLang === 'original' ? wish.originalLang : cardLang">
@@ -242,9 +249,6 @@ const onTouchEnd = (e) => {
 
           <footer class="letter-foot">
             <div class="langs" role="group">
-              <span v-if="wish.originalLang && wish.originalLang !== 'other'" class="orig-lang">
-                {{ t('card.origLang', { lang: t('langNames.' + wish.originalLang) }) }}
-              </span>
               <button
                 v-for="o in langOptions"
                 :key="o.code"
@@ -253,9 +257,9 @@ const onTouchEnd = (e) => {
               >{{ o.label }}</button>
             </div>
             <nav class="letter-nav">
-              <button class="ink-btn" :disabled="total < 2" @click="emit('prev')">‹ {{ t('card.prev') }}</button>
+              <button class="ink-btn" :disabled="total < 2" :title="t('card.prev')" :aria-label="t('card.prev')" @click="emit('prev')">‹</button>
               <span class="counter">{{ index + 1 }} / {{ total }}</span>
-              <button class="ink-btn" :disabled="total < 2" @click="emit('next')">{{ t('card.next') }} ›</button>
+              <button class="ink-btn" :disabled="total < 2" :title="t('card.next')" :aria-label="t('card.next')" @click="emit('next')">›</button>
             </nav>
             <p v-if="gestureActive" class="gesture-hint">⏸ {{ t('card.gestureHint') }}</p>
           </footer>
@@ -274,7 +278,7 @@ const onTouchEnd = (e) => {
   --ink: #3a2a1e;
   --ink-dim: #8a6e55;
   --rule: rgba(176, 128, 82, .24);
-  --lh: 1.7;
+  --lh: 1.62;
   --serif: 'Lora', 'Noto Serif SC', 'Noto Serif Thai', 'Songti SC', 'SimSun', Georgia, serif;
   --hand: 'Mountains of Christmas', 'Ma Shan Zheng', 'Charm', 'Kaiti SC', 'KaiTi', cursive;
 }
@@ -329,7 +333,7 @@ const onTouchEnd = (e) => {
 
 /* ------------------------------------------------------------- the letter (whole card is paper) */
 .letter {
-  position: relative; padding: 26px 26px 16px; border-radius: 4px;
+  position: relative; padding: 22px 22px 12px; border-radius: 4px;
   color: var(--ink); font-family: var(--serif);
   background:
     radial-gradient(ellipse at 20% 0%, rgba(255, 255, 255, .7), transparent 55%),
@@ -356,14 +360,14 @@ const onTouchEnd = (e) => {
 .crease.c2 { top: 66%; }
 
 .close {
-  position: absolute; z-index: 3; top: -12px; right: -12px; width: 34px; height: 34px; border-radius: 50%;
-  border: 0; background: var(--ink); color: var(--paper); font-size: 14px; font-weight: 700;
+  position: absolute; z-index: 3; top: -10px; right: -10px; width: 28px; height: 28px; border-radius: 50%;
+  border: 0; background: var(--ink); color: var(--paper); font-size: 12px; font-weight: 700;
   box-shadow: 0 3px 10px rgba(0, 0, 0, .35); transition: transform .2s;
 }
 .close:hover { transform: rotate(90deg) scale(1.05); }
 
 /* postage stamp */
-.stamp { position: absolute; top: 18px; right: 22px; transform: rotate(4deg); }
+.stamp { position: absolute; top: 14px; right: 16px; transform: rotate(4deg) scale(.78); transform-origin: top right; }
 .stamp-face {
   width: 62px; height: 72px; display: grid; place-items: center;
   background: color-mix(in srgb, var(--accent) 22%, #fffaf0);
@@ -379,12 +383,12 @@ const onTouchEnd = (e) => {
 }
 .postmark::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; border: 1px solid rgba(70, 60, 110, .4); }
 
-.letter-head { padding-right: 84px; margin-bottom: 14px; min-height: 64px; }
-.dear { margin: 0; font-family: var(--hand); font-weight: 700; font-size: 26px; line-height: 1.2; color: color-mix(in srgb, var(--accent) 45%, var(--ink)); }
-.meta { margin: 6px 0 0; font-size: 12.5px; font-style: italic; color: var(--ink-dim); }
+.letter-head { padding-right: 64px; margin-bottom: 8px; min-height: 50px; }
+.dear { margin: 0; font-family: var(--hand); font-weight: 700; font-size: 22px; line-height: 1.2; color: color-mix(in srgb, var(--accent) 45%, var(--ink)); }
+.meta { margin: 4px 0 0; font-size: 11.5px; font-style: italic; color: var(--ink-dim); }
 
 /* writing area */
-.body { position: relative; margin: 0; padding: 2px 0 2px 18px; font-size: 18px; line-height: var(--lh); }
+.body { position: relative; margin: 0; padding: 2px 0 2px 16px; font-size: 15.5px; line-height: var(--lh); }
 .body::before { /* red margin line */
   content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 2px; border-radius: 2px;
   background: color-mix(in srgb, #d9534f 65%, transparent);
@@ -396,31 +400,30 @@ const onTouchEnd = (e) => {
 .viewport { overflow: hidden; min-height: calc(var(--lh) * 2em); }
 .flow { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
 .flow.paged { column-fill: auto; }
-.sign-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; min-height: 34px; }
-.sign { margin: 0 0 0 auto; font-family: var(--hand); font-weight: 700; font-size: 22px; color: color-mix(in srgb, var(--accent) 40%, var(--ink)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+.sign-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; min-height: 26px; }
+.sign { margin: 0 0 0 auto; font-family: var(--hand); font-weight: 700; font-size: 18px; color: color-mix(in srgb, var(--accent) 40%, var(--ink)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
 .pager { display: flex; align-items: center; gap: 8px; }
-.pg { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--ink-dim); background: transparent; color: var(--ink); font-size: 17px; line-height: 1; transition: .2s; }
+.pg { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--ink-dim); background: transparent; color: var(--ink); font-size: 14px; line-height: 1; padding: 0; transition: .2s; }
 .pg:disabled { opacity: .3; cursor: default; }
 .pg:not(:disabled):hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.pnum { font-size: 12.5px; font-style: italic; color: var(--ink-dim); font-variant-numeric: tabular-nums; min-width: 66px; text-align: center; }
+.pnum { font-size: 11.5px; font-style: italic; color: var(--ink-dim); font-variant-numeric: tabular-nums; min-width: 56px; text-align: center; }
 
-.letter-foot { margin-top: 12px; padding-top: 12px; border-top: 1px dashed rgba(138, 110, 85, .45); }
-.langs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-family: var(--font); }
-.orig-lang { font-size: 12px; font-style: italic; color: var(--ink-dim); margin-right: auto; font-family: var(--serif); }
+.letter-foot { flex-wrap: wrap; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(138, 110, 85, .45); }
+.langs { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 2px; font-family: var(--font); }
 .langs button {
-  border: 0; background: transparent; padding: 5px 9px; border-radius: 999px; font-size: 13px; color: var(--ink-dim); transition: .2s;
+  border: 0; background: transparent; padding: 3px 7px; border-radius: 999px; font-size: 11.5px; color: var(--ink-dim); transition: .2s;
 }
 .langs button:hover { color: var(--ink); background: rgba(138, 110, 85, .12); }
 .langs button.active { color: var(--ink); font-weight: 700; background: color-mix(in srgb, var(--accent) 30%, transparent); box-shadow: inset 0 -2px 0 var(--accent); }
-.letter-nav { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; gap: 8px; }
+.letter-nav { flex: none; display: flex; align-items: center; gap: 6px; }
 .ink-btn {
-  padding: 8px 16px; border-radius: 999px; border: 1.5px solid var(--ink); background: transparent;
-  color: var(--ink); font: 600 14px var(--font); transition: .2s;
+  width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1.5px solid var(--ink); background: transparent;
+  color: var(--ink); font: 600 14px/1 var(--font); transition: .2s;
 }
 .ink-btn:not(:disabled):hover { background: var(--ink); color: var(--paper); }
 .ink-btn:disabled { opacity: .35; cursor: default; }
-.counter { font-size: 13px; font-style: italic; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
-.gesture-hint { margin: 10px 0 0; text-align: center; font-size: 12px; color: var(--ink-dim); }
+.counter { font-size: 11.5px; font-style: italic; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.gesture-hint { flex-basis: 100%; margin: 4px 0 0; text-align: center; font-size: 11px; color: var(--ink-dim); }
 
 /* ------------------------------------------------------------- transitions */
 .modal-enter-active, .modal-leave-active { transition: opacity .3s ease, transform .35s cubic-bezier(.2, .9, .3, 1.2); }
@@ -444,11 +447,11 @@ const onTouchEnd = (e) => {
 @media (max-aspect-ratio: 9/10), (max-width: 720px) {
   .wish-modal { top: auto; right: 50%; bottom: 12px; transform: translateX(50%); }
   .modal-enter-from, .modal-leave-to { transform: translate(50%, 30px); }
-  .letter { padding: 22px 18px 12px; }
-  .body { font-size: 16.5px; }
-  .dear { font-size: 22px; }
-  .letter-head { min-height: 54px; padding-right: 70px; margin-bottom: 10px; }
-  .stamp { top: 14px; right: 16px; transform: rotate(4deg) scale(.82); transform-origin: top right; }
+  .letter { padding: 18px 16px 10px; }
+  .body { font-size: 15px; }
+  .dear { font-size: 19px; }
+  .letter-head { min-height: 44px; padding-right: 56px; margin-bottom: 6px; }
+  .stamp { top: 12px; right: 12px; transform: rotate(4deg) scale(.66); transform-origin: top right; }
   .close { top: -10px; right: -6px; }
   .env-stage { height: 260px; }
 }

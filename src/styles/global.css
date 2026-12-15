@@ -1,4 +1,4 @@
-/* "Winter Keepsakes" theme: deep pine green, ivory and antique gold */
+/* Theme: midnight navy, ivory and champagne gold (matches the particle tree) */
 @font-face {
   font-family: 'Winter Serif';
   src: url('/fonts/winter-serif.woff') format('woff');
@@ -7,17 +7,17 @@
 
 :root {
   color-scheme: dark;
-  --bg: #001711;
-  --glass: rgba(6, 26, 19, 0.72);
-  --glass-strong: rgba(8, 30, 22, 0.94);
-  --glass-border: rgba(214, 195, 151, 0.22);
-  --line: rgba(214, 195, 151, 0.22);
+  --bg: #060c18;
+  --glass: rgba(10, 20, 40, 0.72);
+  --glass-strong: rgba(12, 22, 44, 0.95);
+  --glass-border: rgba(245, 215, 142, 0.22);
+  --line: rgba(245, 215, 142, 0.22);
   --text: #f3eee1;
   --text-dim: rgba(243, 238, 225, 0.66);
-  --gold: #eac982;
-  --gold-2: #d7a85d;
+  --gold: #f5d78e;
+  --gold-2: #d9a85a;
   --red: #c7563f;
-  --green: #2f8056;
+  --green: #45e8cf;
   --radius: 18px;
   --shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
   --ease: cubic-bezier(.22, .8, .24, 1);
@@ -37,7 +37,7 @@ body {
   overscroll-behavior: none;
 }
 button, input, textarea, select { font: inherit; color: inherit; }
-::selection { background: rgba(234, 201, 130, 0.35); }
+::selection { background: rgba(245, 215, 142, 0.35); }
 button { cursor: pointer; }
 a { color: inherit; }
 
@@ -57,12 +57,12 @@ a { color: inherit; }
   transition: transform .15s ease, background .2s ease, box-shadow .2s ease, opacity .2s;
   white-space: nowrap; text-decoration: none; font-size: 14px;
 }
-.btn:hover { background: rgba(234, 201, 130, 0.12); border-color: rgba(234, 201, 130, 0.45); }
+.btn:hover { background: rgba(245, 215, 142, 0.12); border-color: rgba(245, 215, 142, 0.45); }
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
 .btn-primary, .btn-gold {
   background: linear-gradient(115deg, #f1d79b, #d7a85d);
-  color: #1a2115; border-color: #efd799; font-weight: 650; letter-spacing: .04em;
+  color: #0b1528; border-color: #efd799; font-weight: 650; letter-spacing: .04em;
   box-shadow: 0 4px 25px rgba(223, 178, 103, 0.22), inset 0 1px rgba(255, 243, 205, 0.4);
 }
 .btn-primary:hover, .btn-gold:hover { background: #f3d89c; box-shadow: 0 8px 31px rgba(223, 178, 103, 0.36); }

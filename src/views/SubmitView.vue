@@ -4,20 +4,22 @@ import { useRouter } from 'vue-router';
 import { useI18n } from '../i18n/index.js';
 import { createWish, uploadPhoto, ApiError } from '../api/wishes.js';
 import { compressPhoto } from '../photo/compress.js';
-import OrnamentIcon from '../components/OrnamentIcon.vue';
 import SnowBackground from '../components/SnowBackground.vue';
-import { ORNAMENT_TYPES, ORNAMENT_COLORS, LIMITS, POLAROID } from '../constants.js';
+import { LIMITS, PRESETS } from '../constants.js';
 
 const { t } = useI18n();
 const router = useRouter();
 
-const form = reactive({ nickname: '', message: '', ornamentType: 'gold_bell', website: '' });
-const errors = reactive({ nickname: '', message: '', ornamentType: '', photo: '', general: '' });
+const form = reactive({ nickname: '', message: '', preset: PRESETS[0].id, website: '' });
+const errors = reactive({ nickname: '', message: '', photo: '', general: '' });
 const submitting = ref(false);
 const phase = ref(''); // '' | 'uploading' | 'submitting'
 
 /* ---------- polaroid photo: compressed in the browser, uploaded on submit */
-const kind = ref('photo'); // 'photo' (polaroid) | 'prop' (3D ornament)
+const kind = ref('preset'); // 'preset' (built-in picture) | 'photo' (own upload)
+const presetSrc = computed(() => PRESETS.find((p) => p.id === form.preset)?.src || '');
+/** what the polaroid preview shows right now */
+const previewSrc = computed(() => (kind.value === 'photo' ? photo.preview : presetSrc.value));
 const photo = reactive({ blob: null, preview: '', reading: false });
 let uploaded = null; // { blob, result } — so a failed submit doesn't upload the same photo twice
 
@@ -54,9 +56,8 @@ const msgLen = computed(() => len(form.message));
 function validate() {
   errors.nickname = !form.nickname.trim() ? 'required' : nickLen.value > LIMITS.nickname ? 'too_long' : '';
   errors.message = len(form.message.trim()) < 2 ? 'required' : msgLen.value > LIMITS.message ? 'too_long' : '';
-  errors.ornamentType = kind.value === 'prop' && !ORNAMENT_TYPES.includes(form.ornamentType) ? 'invalid' : '';
-  errors.photo = kind.value === 'photo' && !photo.blob ? 'photo_required' : '';
-  return !errors.nickname && !errors.message && !errors.ornamentType && !errors.photo;
+  errors.photo = kind.value === 'photo' ? (!photo.blob ? 'photo_required' : '') : !presetSrc.value ? 'photo_required' : '';
+  return !errors.nickname && !errors.message && !errors.photo;
 }
 
 async function submit() {
@@ -64,7 +65,7 @@ async function submit() {
   if (!validate() || submitting.value) return;
   submitting.value = true;
   try {
-    let uploadedPhoto = null;
+    let uploadedPhoto = { preset: form.preset, src: presetSrc.value };
     if (kind.value === 'photo') {
       if (uploaded?.blob !== photo.blob) {
         phase.value = 'uploading';
@@ -76,16 +77,16 @@ async function submit() {
     result.value = await createWish({
       nickname: form.nickname.trim(),
       message: form.message.trim(),
-      ornamentType: kind.value === 'photo' ? POLAROID : form.ornamentType,
       photo: uploadedPhoto,
       website: form.website,
     });
-    result.value.preview = photo.preview;
+    result.value.preview = previewSrc.value;
   } catch (e) {
     if (e instanceof ApiError && e.code === 'validation') {
-      Object.assign(errors, { nickname: e.fields.nickname || '', message: e.fields.message || '', ornamentType: e.fields.ornamentType || '' });
-      if (e.fields.photo) {
-        errors.photo = 'upload_failed';
+      Object.assign(errors, { nickname: e.fields.nickname || '', message: e.fields.message || '' });
+      if (e.fields.photo === 'required') errors.photo = 'photo_required';
+      else if (e.fields.photo) {
+        errors.photo = kind.value === 'photo' ? 'upload_failed' : 'photo_required';
         uploaded = null; // signature rejected: upload again next time
       }
       if (e.fields.body) errors.general = e.fields.body;
@@ -141,20 +142,37 @@ function another() {
           <fieldset class="field">
             <legend class="label">{{ t('submit.kind') }}</legend>
             <div class="kinds">
-              <label class="kind" :class="{ selected: kind === 'photo' }">
-                <input v-model="kind" type="radio" name="kind" value="photo" class="sr-only" />
-                <OrnamentIcon type="polaroid" :size="40" />
-                <span><b>{{ t('submit.kindPhoto') }}</b><small>{{ t('submit.kindPhotoDesc') }}</small></span>
+              <label class="kind" :class="{ selected: kind === 'preset' }">
+                <input v-model="kind" type="radio" name="kind" value="preset" class="sr-only" @change="errors.photo = ''" />
+                <span class="kind-thumb"><img :src="presetSrc" alt="" /></span>
+                <span><b>{{ t('submit.kindPreset') }}</b><small>{{ t('submit.kindPresetDesc') }}</small></span>
               </label>
-              <label class="kind" :class="{ selected: kind === 'prop' }">
-                <input v-model="kind" type="radio" name="kind" value="prop" class="sr-only" />
-                <OrnamentIcon type="gold_bell" :size="40" />
-                <span><b>{{ t('submit.kindProp') }}</b><small>{{ t('submit.kindPropDesc') }}</small></span>
+              <label class="kind" :class="{ selected: kind === 'photo' }">
+                <input v-model="kind" type="radio" name="kind" value="photo" class="sr-only" @change="errors.photo = ''" />
+                <span class="kind-thumb up">＋</span>
+                <span><b>{{ t('submit.kindPhoto') }}</b><small>{{ t('submit.kindPhotoDesc') }}</small></span>
               </label>
             </div>
           </fieldset>
 
-          <div v-if="kind === 'photo'" class="field photo-field">
+          <div v-if="kind === 'preset'" class="field">
+            <div class="label">{{ t('submit.presetPick') }}</div>
+            <div class="preset-row">
+              <span class="polaroid preview-card" aria-hidden="true">
+                <span class="window"><img :src="presetSrc" alt="" /></span>
+                <span class="caption">{{ form.nickname.trim() || t('submit.nicknamePh') }}</span>
+              </span>
+              <div class="presets" role="radiogroup" :aria-label="t('submit.presetPick')">
+                <label v-for="(p, i) in PRESETS" :key="p.id" class="preset" :class="{ selected: form.preset === p.id }">
+                  <input v-model="form.preset" type="radio" name="preset" :value="p.id" class="sr-only" @change="errors.photo = ''" />
+                  <img :src="p.src" :alt="t('submit.presetAlt', { n: i + 1 })" loading="lazy" decoding="async" />
+                </label>
+              </div>
+            </div>
+            <small v-if="errors.photo" class="err">{{ t('submit.err.' + errors.photo) }}</small>
+          </div>
+
+          <div v-else class="field photo-field">
             <span class="label">{{ t('submit.photo') }}</span>
             <div class="polaroid-row">
               <label class="polaroid" :class="{ empty: !photo.preview, invalid: errors.photo }">
@@ -176,23 +194,6 @@ function another() {
             <small v-if="errors.photo" class="err">{{ t('submit.err.' + errors.photo) }}</small>
           </div>
 
-          <fieldset v-else class="field">
-            <legend class="label">{{ t('submit.style') }}</legend>
-            <div class="styles">
-              <label
-                v-for="type in ORNAMENT_TYPES"
-                :key="type"
-                class="style"
-                :class="{ selected: form.ornamentType === type }"
-                :style="{ '--accent': ORNAMENT_COLORS[type] }"
-              >
-                <input v-model="form.ornamentType" type="radio" name="ornament" :value="type" class="sr-only" />
-                <OrnamentIcon :type="type" :size="46" />
-                <span>{{ t('ornaments.' + type) }}</span>
-              </label>
-            </div>
-            <small v-if="errors.ornamentType" class="err">{{ t('submit.err.invalid') }}</small>
-          </fieldset>
 
           <p v-if="errors.general" class="err general">{{ t('submit.err.' + errors.general) }}</p>
 
@@ -207,13 +208,12 @@ function another() {
           <div class="burst" aria-hidden="true">
             <i v-for="n in 14" :key="n" :style="{ '--i': n }" />
           </div>
-          <div v-if="result.wish.ornamentType === POLAROID" class="hanging">
+          <div class="hanging">
             <span class="polaroid mini">
               <span class="window"><img :src="result.preview || result.wish.photo?.src" alt="" /></span>
               <span class="caption">{{ result.wish.nickname }}</span>
             </span>
           </div>
-          <div v-else class="hanging"><OrnamentIcon :type="result.wish.ornamentType" :size="96" /></div>
           <div class="check">✓</div>
           <h1>{{ result.pending ? t('submit.pendingTitle') : t('submit.successTitle') }}</h1>
           <p class="sub">{{ result.pending ? t('submit.pendingDesc') : t('submit.successDesc') }}</p>
@@ -240,7 +240,7 @@ function another() {
 .wrap { position: relative; z-index: 1; min-height: 100%; display: grid; place-items: center; padding: 84px 16px 32px; }
 .card { width: min(560px, 100%); padding: 30px 28px; position: relative; overflow: hidden; }
 .card::before { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
-  background: radial-gradient(circle at 0 0, rgba(234, 201, 130, .12), transparent 45%), radial-gradient(circle at 100% 100%, rgba(47, 128, 86, .22), transparent 45%); }
+  background: radial-gradient(circle at 0 0, rgba(245, 215, 142, .12), transparent 45%), radial-gradient(circle at 100% 100%, rgba(69, 232, 207, .08), transparent 45%); }
 .card > * { position: relative; }
 h1 { margin: 0 0 6px; font: 400 29px/1.3 var(--serif); color: #f0d69c; text-align: center; letter-spacing: .02em; }
 .sub { margin: 0 0 22px; text-align: center; color: var(--text-dim); font-size: 14px; }
@@ -252,7 +252,7 @@ input:not(.sr-only):not(.hp), textarea {
   width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--glass-border);
   background: rgba(0, 0, 0, .25); outline: none; transition: border-color .2s, box-shadow .2s; resize: vertical;
 }
-input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(234, 201, 130, .2); }
+input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(245, 215, 142, .2); }
 .invalid { border-color: #ff6b6b !important; }
 .err { color: #ff9a9a; font-size: 12.5px; display: block; margin-top: 5px; }
 .err.general { text-align: center; }
@@ -266,19 +266,19 @@ input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px r
 .kind span { display: flex; flex-direction: column; gap: 2px; }
 .kind b { font-size: 14px; font-weight: 600; }
 .kind small { font-size: 11.5px; color: var(--text-dim); line-height: 1.35; }
-.kind:hover { background: rgba(234, 201, 130, .08); }
-.kind.selected { border-color: var(--gold); background: rgba(234, 201, 130, .14); box-shadow: 0 0 22px rgba(234, 201, 130, .18); }
+.kind:hover { background: rgba(245, 215, 142, .08); }
+.kind.selected { border-color: var(--gold); background: rgba(245, 215, 142, .14); box-shadow: 0 0 22px rgba(245, 215, 142, .18); }
 .kind:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 .polaroid-row { display: flex; gap: 16px; align-items: flex-start; }
 .polaroid {
   flex: 0 0 auto; display: flex; flex-direction: column; width: 150px; padding: 10px 10px 0; cursor: pointer;
-  background: #a78452; border-radius: 3px; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); transform: rotate(-2deg); transition: transform .3s var(--ease);
+  background: #f6efe0; border-radius: 3px; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); transform: rotate(-2deg); transition: transform .3s var(--ease);
 }
 .polaroid:hover { transform: rotate(0deg) translateY(-2px); }
 .polaroid.invalid { outline: 2px solid #ff9a9a; outline-offset: 3px; }
 .polaroid:focus-within { outline: 2px solid var(--gold); outline-offset: 3px; }
-.polaroid .window { display: grid; place-items: center; aspect-ratio: 440 / 412; background: #596158; overflow: hidden; }
+.polaroid .window { display: grid; place-items: center; aspect-ratio: 440 / 412; background: #14203a; overflow: hidden; }
 .polaroid .window img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .polaroid .pick { font-size: 12px; color: #f3eee1; text-align: center; padding: 8px; }
 .polaroid .caption { font: 17px/2.4 var(--serif); color: #25190e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -288,15 +288,23 @@ input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px r
 .photo-side .dim { color: var(--text-dim); font-size: 12px; line-height: 1.55; }
 .change { cursor: pointer; padding: 8px 14px; font-size: 13px; }
 
-.styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.style {
-  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border-radius: 14px; cursor: pointer;
-  background: rgba(255, 255, 255, .05); border: 1px solid var(--glass-border); font-size: 12.5px; text-align: center; transition: .2s;
-}
-.style:hover { background: rgba(255, 255, 255, .1); transform: translateY(-2px); }
-.style.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 40%, transparent); }
-.style.selected :deep(svg) { animation: swing 1.6s ease-in-out infinite; transform-origin: top center; }
-.style:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+.kind-thumb { flex: 0 0 40px; height: 48px; display: grid; place-items: center; border-radius: 4px; overflow: hidden;
+  background: #f3ead6; padding: 3px 3px 9px; box-shadow: 0 4px 12px rgba(0, 0, 0, .35); transform: rotate(-4deg); }
+.kind-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.kind-thumb.up { color: #4a3a22; font-size: 20px; padding: 3px; }
+
+.preset-row { display: flex; gap: 16px; align-items: flex-start; }
+.preview-card { width: 132px; cursor: default; }
+.presets { flex: 1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; max-height: 236px; overflow-y: auto; padding: 3px; }
+.preset { position: relative; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; cursor: pointer;
+  border: 1px solid var(--glass-border); transition: transform .2s var(--ease), box-shadow .2s, border-color .2s; }
+.preset img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .78; transition: opacity .2s; }
+.preset:hover { transform: translateY(-2px); }
+.preset:hover img, .preset.selected img { opacity: 1; }
+.preset.selected { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 0 0 18px rgba(245, 215, 142, .45); }
+.preset.selected::after { content: '✓'; position: absolute; right: 4px; top: 4px; width: 18px; height: 18px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #0b1528; background: var(--gold); }
+.preset:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 .submit { width: 100%; padding: 14px; font-size: 16px; margin-top: 4px; }
 .spinner { width: 16px; height: 16px; border: 2px solid rgba(255, 255, 255, .35); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; }
@@ -305,7 +313,7 @@ input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px r
 .success { text-align: center; }
 .hanging { display: grid; place-items: center; margin: 0 auto 6px; animation: drop .9s cubic-bezier(.2, 1.4, .4, 1) both, swing 2.6s 0.9s ease-in-out infinite; transform-origin: top center; }
 .hanging::before { content: ''; display: block; width: 2px; height: 30px; background: linear-gradient(transparent, var(--gold)); }
-.check { width: 46px; height: 46px; margin: 0 auto 10px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; font-weight: 700; color: #1a2115; background: linear-gradient(115deg, #f1d79b, #d7a85d); box-shadow: 0 0 30px rgba(234, 201, 130, .45); animation: pop .5s .5s cubic-bezier(.2, 1.6, .4, 1) both; }
+.check { width: 46px; height: 46px; margin: 0 auto 10px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; font-weight: 700; color: #0b1528; background: linear-gradient(115deg, #f1d79b, #d7a85d); box-shadow: 0 0 30px rgba(245, 215, 142, .45); animation: pop .5s .5s cubic-bezier(.2, 1.6, .4, 1) both; }
 .demo { font-size: 12.5px; color: #ffcf7a; margin: -12px 0 14px; }
 .preview { max-height: 240px; overflow-y: auto; text-align: left; background: rgba(0, 0, 0, .22); border-radius: 12px; padding: 10px 14px; margin-bottom: 18px; font-size: 14px; }
 .preview p { margin: 6px 0; display: flex; gap: 10px; white-space: pre-wrap; word-break: break-word; }
@@ -331,7 +339,8 @@ input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px r
   .card { padding: 22px 16px; }
   .kinds { grid-template-columns: 1fr; }
   .polaroid { width: 128px; }
-  .styles { grid-template-columns: repeat(2, 1fr); }
+  .preset-row { flex-direction: column; align-items: center; }
+  .presets { grid-template-columns: repeat(4, 1fr); max-height: 260px; width: 100%; }
   h1 { font-size: 22px; }
 }
 </style>

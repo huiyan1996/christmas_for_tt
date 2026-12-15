@@ -27,7 +27,7 @@ export const locale = ref(initialLocale());
 watchEffect(() => {
   localStorage.setItem(STORAGE_KEY, locale.value);
   document.documentElement.lang = locale.value;
-  document.title = `${messages[locale.value].brand} · 3D`;
+  document.title = messages[locale.value].pageTitle;
 });
 
 function lookup(dict, key) {
