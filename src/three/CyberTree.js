@@ -186,7 +186,7 @@ export class CyberTree {
     if (!n) return;
 
     // card size follows the count so the tree never gets crowded
-    const width = clamp(Math.sqrt(14.6 / n), 0.22, 0.62);
+    const width = clamp(Math.sqrt(5.4 / n), 0.2, 0.5);
     const height = width / CARD_ASPECT;
     const texScale = n <= 40 ? 1 : n <= 150 ? 0.5 : 0.375;
     const rand = (i) => ((Math.sin(i * 12.9898 + 4.1414) * 43758.5453) % 1 + 1) % 1;
