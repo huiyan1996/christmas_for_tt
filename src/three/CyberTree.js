@@ -33,7 +33,7 @@ const CARD_ASPECT = 512 / 672;
 const GOLD_STOPS = [[0, '#a8792a'], [0.18, '#e9c878'], [0.32, '#f6e2a6'], [0.48, '#c89a45'], [0.66, '#ecd08a'], [0.82, '#b88a36'], [1, '#d9b462']];
 const INK = '#3a2810';
 const CAPTION_FONT = '"Winter Serif", "Noto Serif SC", "Noto Serif Thai", "Songti SC", Georgia, serif';
-const FOCUS_RES = { w: 512, h: 672 };
+const FOCUS_RES = { w: 1024, h: 1344 }; // an opened polaroid is drawn sharp even on 3x phone screens
 const BLOOM = { strength: 0.34, radius: 0.38, threshold: 0.84 };
 const smooth = (x) => x * x * (3 - 2 * x);
 const easeOut3 = (x) => 1 - Math.pow(1 - x, 3);
@@ -690,6 +690,8 @@ export class CyberTree {
 
   _pixelRatio() {
     const dpr = window.devicePixelRatio || 1;
+    // while a polaroid is open the dimmed tree costs little, so render sharp enough for the photo
+    if (this.focusIndex >= 0) return Math.min(dpr, this.lowSpec ? 2 : 2.5);
     return this.lowSpec ? Math.min(dpr, 1) : Math.min(dpr, this.isMobile ? 1.5 : 2);
   }
 
@@ -709,7 +711,7 @@ export class CyberTree {
     const h = this.container.clientHeight || window.innerHeight;
     if (!w || !h) return;
     this._size = { width: w, height: h };
-    const pr = this._pixelRatio();
+    const pr = (this._pr = this._pixelRatio());
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -728,6 +730,7 @@ export class CyberTree {
     const now = performance.now();
     if (this.lowSpec && now - this._lastRenderAt < 1000 / 30 - 4) return;
     this._lastRenderAt = now;
+    if (this._pr !== undefined && this._pixelRatio() !== this._pr) this._resize(); // opening / closing a polaroid
     const dt = Math.min((now - this.lastFrame) / 1000, 0.05);
     this.lastFrame = now;
     const animate = !this.reduceMotion.matches;
@@ -838,13 +841,13 @@ export class CyberTree {
     const layout = focusLayout(W, H);
     const D = 6;
     const halfH = Math.tan(degToRad(cam.fov) * 0.5) * D, halfW = halfH * cam.aspect;
-    const focusH = layout ? (layout.itemH / H) * 2 * halfH : halfH * 0.42; // phones: small, near the top, so the letter gets the room
+    const focusH = layout ? (layout.itemH / H) * 2 * halfH : halfH * (H < 720 ? 0.48 : 0.54); // phones: above the letter, tilted on the left
     // phones: the card sits on the left, lined up with the letter's left edge below it
-    const sheetLeft = (W - Math.min(440, W - 24)) / 2 + 4;
+    const sheetLeft = (W - Math.min(440, W - 24)) / 2 + 14;
     const cardWpx = (focusH / (2 * halfH)) * H * CARD_ASPECT;
     const itemCx = layout ? layout.itemCx : sheetLeft + cardWpx / 2;
     const focusX = ((itemCx - W / 2) / (W / 2)) * halfW;
-    const target = v.d.copy(cam.position).addScaledVector(v.fwd, D).addScaledVector(v.camUp, layout ? halfH * 0.02 : halfH * 0.45).addScaledVector(v.right, focusX);
+    const target = v.d.copy(cam.position).addScaledVector(v.fwd, D).addScaledVector(v.camUp, layout ? halfH * 0.02 : halfH * 0.4).addScaledVector(v.right, focusX);
 
     const n = this.items.length;
     const introOn = this.tree.started && intro.active && !this.reduceMotion.matches;
@@ -923,7 +926,7 @@ export class CyberTree {
         obj.position.copy(world).lerp(target, fk);
         v.m.lookAt(cam.position, obj.position, v.camUp);
         v.q2.setFromRotationMatrix(v.m);
-        v.e.set(this.aim.y * -0.06 * it.fw, this.aim.x * 0.1 * it.fw + Math.sin(time * 0.6) * 0.05 * it.fw, 0);
+        v.e.set(this.aim.y * -0.06 * it.fw, this.aim.x * 0.1 * it.fw + Math.sin(time * 0.6) * 0.05 * it.fw, layout ? 0 : 0.11 * fk);
         v.q2.multiply(v.o.quaternion.setFromEuler(v.e));
         obj.quaternion.copy(q).premultiply(v.qt).slerp(v.q2, fk);
         it.s = lerp(it.s, lerp(rest, focusH / it.height, fk), 1 - Math.pow(0.003, dt));

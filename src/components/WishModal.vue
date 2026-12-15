@@ -131,7 +131,7 @@ async function paginate() {
   // whole lines only; on wide screens as many as the window height comfortably allows
   const sheet = !focusLayout(innerWidth, innerHeight); // phones: the letter is a bottom sheet under a small photo
   const lines = sheet
-    ? Math.max(5, Math.min(16, Math.floor((innerHeight * 0.62 - 175) / lineH)))
+    ? Math.max(5, Math.min(16, Math.floor((innerHeight * 0.57 - 175) / lineH)))
     : Math.max(6, Math.min(12, Math.floor((innerHeight * 0.78 - 190) / lineH)));
   const maxH = Math.ceil(lineH * lines) + 1;
   if (el.scrollHeight <= maxH + 2) { // fits on one page
