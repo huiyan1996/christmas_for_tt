@@ -44,7 +44,7 @@ export class ApiError extends Error {
 /** @returns {Promise<{ wishes: any[], demo: boolean }>} */
 export async function fetchWishes() {
   try {
-    const res = await fetch(API, { headers: { Accept: 'application/json' } });
+    const res = await fetch(API, { headers: { Accept: 'application/json' }, cache: 'no-store' });
     const type = res.headers.get('content-type') || '';
     if (!res.ok || !type.includes('application/json')) throw new Error('HTTP ' + res.status);
     const data = await res.json();

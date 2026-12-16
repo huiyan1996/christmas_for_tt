@@ -25,7 +25,8 @@ export const handler = async (event, context) => {
     return json(
       200,
       { wishes: docs.map(toPublicWish), count: docs.length },
-      { 'Cache-Control': 'public, max-age=0, s-maxage=10, stale-while-revalidate=30' }
+      // never cached (not even on the CDN): a newly approved polaroid shows up on the next fetch
+      { 'Cache-Control': 'no-store' }
     );
   } catch (err) {
     console.error('[get-wishes]', err);
