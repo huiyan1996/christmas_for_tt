@@ -302,15 +302,20 @@ export class CyberTree {
     ctx.fillStyle = frame.ink;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.font = `46px ${CAPTION_FONT}`;
-    ctx.fillText(wish.nickname || '', 40, 540, 420);
+    // long names get a smaller font instead of being squeezed
+    const NAME_PX = 36;
+    ctx.font = `${NAME_PX}px ${CAPTION_FONT}`;
+    const nameW = ctx.measureText(wish.nickname || '').width;
+    const nameSize = nameW > 432 ? Math.max(22, Math.floor((NAME_PX * 432) / nameW)) : NAME_PX;
+    ctx.font = `${nameSize}px ${CAPTION_FONT}`;
+    ctx.fillText(wish.nickname || '', 40, 532, 432);
     ctx.fillStyle = frame.sub;
-    ctx.font = '600 22px system-ui, sans-serif';
+    ctx.font = '600 17px system-ui, sans-serif';
     const d = wish.createdAt ? new Date(wish.createdAt) : null;
     const date = d && !isNaN(d) ? ` · ${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}` : '';
-    ctx.fillText(`NO. ${String(item.index + 1).padStart(2, '0')}${date}`, 40, 608);
+    ctx.fillText(`NO. ${String(item.index + 1).padStart(2, '0')}${date}`, 40, 588);
     ctx.fillStyle = frame.star;
-    ctx.fillText('✦', 448, 608);
+    ctx.fillText('✦', 450, 588);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     (canvas === item.canvas ? item.texture : item.hiTexture).needsUpdate = true;
   }

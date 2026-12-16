@@ -13,6 +13,20 @@ const router = useRouter();
 
 const form = reactive({ nickname: '', message: '', preset: PRESETS[0].id, frame: DEFAULT_FRAME, website: '' });
 const frameVars = computed(() => frameStyle(form.frame));
+
+/** Rough width of a caption in "em", so the polaroid caption can shrink to fit on one line. */
+function captionEm(text) {
+  let w = 0;
+  for (const ch of Array.from(text || '')) {
+    if (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch)) w += 1;      // CJK / full-width
+    else if (/[A-Z0-9@#%&MW]/.test(ch)) w += 0.7;
+    else if (ch === ' ') w += 0.28;
+    else w += 0.55;                                                       // lower case, Thai, other
+  }
+  return Math.max(w * 1.08, 1);
+}
+const capStyle = (text) => ({ '--cap': captionEm(text) });
+const captionText = computed(() => form.nickname.trim() || t('submit.nicknamePh'));
 const errors = reactive({ nickname: '', message: '', photo: '', general: '' });
 const submitting = ref(false);
 const phase = ref(''); // '' | 'uploading' | 'submitting'
@@ -163,7 +177,7 @@ function another() {
             <div class="preset-row">
               <span class="polaroid preview-card" :style="frameVars" aria-hidden="true">
                 <span class="window"><img :src="presetSrc" alt="" /></span>
-                <span class="caption">{{ form.nickname.trim() || t('submit.nicknamePh') }}</span>
+                <span class="caption" :style="capStyle(captionText)">{{ captionText }}</span>
               </span>
               <div class="presets" role="radiogroup" :aria-label="t('submit.presetPick')">
                 <label v-for="(p, i) in PRESETS" :key="p.id" class="preset" :class="{ selected: form.preset === p.id }">
@@ -184,7 +198,7 @@ function another() {
                   <img v-if="photo.preview" :src="photo.preview" alt="" />
                   <span v-else class="pick">{{ photo.reading ? t('submit.photoReading') : '＋ ' + t('submit.photoPick') }}</span>
                 </span>
-                <span class="caption">{{ form.nickname.trim() || t('submit.nicknamePh') }}</span>
+                <span class="caption" :style="capStyle(captionText)">{{ captionText }}</span>
               </label>
               <div class="photo-side">
                 <label v-if="photo.preview" class="btn change">
@@ -224,7 +238,7 @@ function another() {
           <div class="hanging">
             <span class="polaroid mini" :style="frameStyle(result.wish.frame || form.frame)">
               <span class="window"><img :src="result.preview || result.wish.photo?.src" alt="" /></span>
-              <span class="caption">{{ result.wish.nickname }}</span>
+              <span class="caption" :style="capStyle(result.wish.nickname)">{{ result.wish.nickname }}</span>
             </span>
           </div>
           <div class="check">✓</div>
@@ -294,7 +308,9 @@ input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px r
 .polaroid .window { display: grid; place-items: center; aspect-ratio: 440 / 412; background: #14203a; overflow: hidden; }
 .polaroid .window img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .polaroid .pick { font-size: 12px; color: #f3eee1; text-align: center; padding: 8px; }
-.polaroid .caption { font: 17px/2.4 var(--serif); color: var(--frame-ink, #3a2810); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.polaroid { container-type: inline-size; }
+/* shrinks to fit the name on one line (17px … 10px; past that, very long names end in …) */
+.polaroid .caption { font: clamp(10px, calc(100cqw / var(--cap, 6)), 17px) / 40px var(--serif); color: var(--frame-ink, #3a2810); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .polaroid.empty .caption { opacity: .55; }
 .polaroid.mini { width: 120px; cursor: default; }
 .photo-side { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding-top: 4px; }
