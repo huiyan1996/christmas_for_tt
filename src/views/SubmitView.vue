@@ -68,10 +68,12 @@ const result = ref(null); // { wish, demo }
 const len = (s) => Array.from(s).length;
 const nickLen = computed(() => len(form.nickname));
 const msgLen = computed(() => len(form.message));
+const msgTrimLen = computed(() => len(form.message.trim()));
 
 function validate() {
   errors.nickname = !form.nickname.trim() ? 'required' : nickLen.value > LIMITS.nickname ? 'too_long' : '';
-  errors.message = len(form.message.trim()) < 2 ? 'required' : msgLen.value > LIMITS.message ? 'too_long' : '';
+  const m = len(form.message.trim());
+  errors.message = !m ? 'required' : m < LIMITS.messageMin ? 'too_short' : msgLen.value > LIMITS.message ? 'too_long' : '';
   errors.photo = kind.value === 'photo' ? (!photo.blob ? 'photo_required' : '') : !presetSrc.value ? 'photo_required' : '';
   return !errors.nickname && !errors.message && !errors.photo;
 }
@@ -148,9 +150,9 @@ function another() {
           </label>
 
           <label class="field">
-            <span class="label">{{ t('submit.message') }} <em v-if="msgLen">{{ msgLen }}</em></span>
+            <span class="label">{{ t('submit.message') }} <em :class="{ short: msgTrimLen < LIMITS.messageMin }">{{ msgTrimLen }}/{{ LIMITS.messageMin }}+</em></span>
             <textarea v-model="form.message" rows="5" :placeholder="t('submit.messagePh')" :class="{ invalid: errors.message }" @input="errors.message = ''" />
-            <small v-if="errors.message" class="err">{{ t('submit.err.' + errors.message) }}</small>
+            <small v-if="errors.message" class="err">{{ t('submit.err.' + errors.message, { n: LIMITS.messageMin }) }}</small>
           </label>
 
           <!-- honeypot (hidden from humans) -->
@@ -275,6 +277,7 @@ h1 { margin: 0 0 6px; font: 400 29px/1.3 var(--serif); color: #f0d69c; text-alig
 .field { display: block; margin: 0 0 16px; border: 0; padding: 0; }
 .label { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; margin-bottom: 7px; padding: 0; }
 .label em { font-style: normal; font-weight: 400; font-size: 12px; color: var(--text-dim); }
+.label em.short { color: #e0a96d; }
 input:not(.sr-only):not(.hp), textarea {
   width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--glass-border);
   background: rgba(0, 0, 0, .25); outline: none; transition: border-color .2s, box-shadow .2s; resize: vertical;

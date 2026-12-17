@@ -124,6 +124,7 @@ export const messages = {
       err: {
         required: '请填写此项',
         too_long: '内容过长',
+        too_short: '信件至少需要 {n} 个字',
         invalid: '请选择一个挂件',
         rate_limited: '提交太频繁啦，请稍后再试',
         network: '网络错误，请稍后重试',
@@ -269,6 +270,7 @@ export const messages = {
       err: {
         required: 'This field is required',
         too_long: 'Too long',
+        too_short: 'Your letter needs at least {n} characters',
         invalid: 'Please pick an ornament',
         rate_limited: 'Too many wishes — please try again later',
         network: 'Network error — please try again',
@@ -414,6 +416,7 @@ export const messages = {
       err: {
         required: 'กรุณากรอกช่องนี้',
         too_long: 'ยาวเกินไป',
+        too_short: 'จดหมายต้องมีอย่างน้อย {n} ตัวอักษร',
         invalid: 'กรุณาเลือกของประดับ',
         rate_limited: 'ส่งบ่อยเกินไป กรุณาลองใหม่ภายหลัง',
         network: 'เครือข่ายผิดพลาด กรุณาลองใหม่',

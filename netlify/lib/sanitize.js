@@ -17,7 +17,7 @@ export const FRAMES = ['gold', 'red', 'black'];
 export const frameOf = (v) => (FRAMES.includes(v) ? v : FRAMES[0]);
 
 // message: no visible limit; 10 000 code points is only an anti-abuse safety cap
-export const LIMITS = { nickname: 24, message: 10000 };
+export const LIMITS = { nickname: 24, message: 10000, messageMin: 200 };
 
 const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g;
 const HTML_TAGS = /<\/?[a-z!][^>]*>/gi;
@@ -56,7 +56,8 @@ export function validateWishInput(body) {
   const message = cleanText(rawMsg, LIMITS.message);
 
   if (!nickname) errors.nickname = errors.nickname || 'required';
-  if (!message || Array.from(message).length < 2) errors.message = errors.message || 'required';
+  if (!message) errors.message = errors.message || 'required';
+  else if (Array.from(message).length < LIMITS.messageMin) errors.message = errors.message || 'too_short';
   let photo = null;
   const p = body.photo && typeof body.photo === 'object' ? body.photo : {};
   if (p.preset !== undefined) {

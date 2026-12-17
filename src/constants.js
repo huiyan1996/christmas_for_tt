@@ -14,4 +14,4 @@ export const ORNAMENT_COLORS = { polaroid: '#f5d78e' };
 
 /** Keep in sync with netlify/lib/sanitize.js */
 // message: no visible limit; 10 000 code points is only an anti-abuse safety cap
-export const LIMITS = { nickname: 24, message: 10000 };
+export const LIMITS = { nickname: 24, message: 10000, messageMin: 200 };
