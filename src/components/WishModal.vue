@@ -6,9 +6,9 @@
  *    unfolds into the card (~1.5 s; click / tap / any key skips; off for prefers-reduced-motion).
  *  - Language follows the UI locale by default; per-card buttons switch between
  *    original / 中文 / English / ไทย. Prev / next wish slide sideways.
- *  - Long wishes are split into pages: the text flows into CSS columns of exactly one box width
- *    and the strip is shifted one column per page (works for any script / line breaking).
- *    Page turns are instant (no animation) so long letters can be read quickly.
+ *  - Long letters scroll inside a fixed sheet: 2 s after the letter appears it starts scrolling
+ *    by itself, slowly. It pauses while the mouse (or the gesture finger cursor, `pointer`) is over
+ *    the letter or a finger is touching it, and carries on a moment after it leaves.
  *  - Wish text is rendered ONLY via {{ }} interpolation (auto-escaped, no v-html).
  */
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue';
@@ -25,6 +25,8 @@ const props = defineProps({
   gestureActive: { type: Boolean, default: false },
   /** wide screens: { letterLeft, letterW } from focusLayout, so the letter sits beside the photo */
   anchor: { type: Object, default: null },
+  /** gesture finger cursor in client px ({ x, y }) or null: over the letter it pauses auto-scroll */
+  pointer: { type: Object, default: null },
 });
 const emit = defineEmits(['close', 'prev', 'next']);
 const { t, locale } = useI18n();
@@ -104,25 +106,24 @@ const cardTransition = computed(() =>
   unfolding.value ? 'unfold' : props.direction === 'next' ? 'slide-next' : 'slide-prev'
 );
 
-/* ---------------------------------------------------------- pagination */
-const GAP = 40;                       // px between columns (never visible: viewport clips)
+/* ---------------------------------------------------------- sheet size + auto-scroll */
+const START_DELAY = 2000;  // ms after the letter appears (or its text changes)
+const RESUME_DELAY = 1200; // ms after the mouse / finger leaves
+const LINES_PER_SEC = 0.4; // reading pace
+const letterEl = ref(null);
 const viewport = ref(null);
 const flow = ref(null);
-const paged = ref(false);
-const page = ref(0);
-const pageCount = ref(1);
-const pageW = ref(0);
-const pageH = ref(0);
-const fillH = ref(0); // phones: a short letter still gets a full sheet of ruled lines
+const sheetH = ref(0);       // fixed height of the writing area (whole lines)
+const scrollable = ref(false);
+const atEnd = ref(false);
+const atTop = ref(true);
 let lastWidth = 0;
 let seq = 0;
 
-async function paginate() {
+async function measure() {
   const my = ++seq;
-  page.value = 0;
-  paged.value = false;
-  pageCount.value = 1;
-  fillH.value = 0;
+  sheetH.value = 0;
+  scrollable.value = false;
   await nextTick();
   const vp = viewport.value, el = flow.value;
   if (!vp || !el || my !== seq) return;
@@ -134,61 +135,86 @@ async function paginate() {
     ? Math.max(5, Math.min(16, Math.floor((innerHeight * 0.57 - 175) / lineH)))
     : Math.max(6, Math.min(12, Math.floor((innerHeight * 0.78 - 190) / lineH)));
   const maxH = Math.ceil(lineH * lines) + 1;
-  if (el.scrollHeight <= maxH + 2) { // fits on one page
-    if (sheet) fillH.value = maxH;
-    return;
-  }
-  pageW.value = vp.clientWidth;
-  pageH.value = maxH;
-  paged.value = true;
-  await nextTick();
-  if (my !== seq) return;
-  pageCount.value = Math.max(1, Math.round((el.scrollWidth + GAP) / (pageW.value + GAP)));
+  const overflow = el.scrollHeight > maxH + 2;
+  // phones: a short letter still gets a full sheet of ruled lines
+  if (overflow || sheet) sheetH.value = maxH;
+  scrollable.value = overflow;
+  restartScroll();
 }
 
-const columnStyle = (p) => ({
-  width: pageW.value + 'px',
-  height: pageH.value + 'px',
-  columnWidth: pageW.value + 'px',
-  columnGap: GAP + 'px',
-  transform: `translateX(${-p * (pageW.value + GAP)}px)`,
-});
-const flowStyle = computed(() => (paged.value ? columnStyle(page.value) : null));
+/* auto-scroll: a single rAF loop while the letter is open */
+let raf = 0, lastT = 0, pos = 0, resumeAt = 0;
+const hovered = ref(false);  // real mouse over the letter
+let touching = false;
+function restartScroll() {
+  pos = 0;
+  if (viewport.value) viewport.value.scrollTop = 0;
+  atTop.value = true;
+  atEnd.value = !scrollable.value;
+  resumeAt = performance.now() + START_DELAY;
+}
+function fingerInside() {
+  const p = props.pointer, el = letterEl.value;
+  if (!p || !el) return false;
+  const r = el.getBoundingClientRect();
+  return p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
+}
+function tick(t) {
+  raf = requestAnimationFrame(tick);
+  const dt = Math.min(0.1, (t - (lastT || t)) / 1000);
+  lastT = t;
+  const vp = viewport.value;
+  if (!vp || !scrollable.value || phase.value !== 'open') return;
+  if (Math.abs(vp.scrollTop - pos) > 1.5) pos = vp.scrollTop; // the reader scrolled by hand
+  const max = vp.scrollHeight - vp.clientHeight;
+  atTop.value = vp.scrollTop < 2;
+  atEnd.value = vp.scrollTop >= max - 2;
+  if (hovered.value || touching || fingerInside()) { resumeAt = Math.max(resumeAt, t + RESUME_DELAY); return; }
+  if (t < resumeAt || atEnd.value || reduceMotion.matches) return;
+  const lineH = parseFloat(getComputedStyle(flow.value).lineHeight) || 25;
+  pos = Math.min(max, pos + lineH * LINES_PER_SEC * dt);
+  vp.scrollTop = pos;
+}
+watch(() => !!props.wish, (open) => {
+  cancelAnimationFrame(raf);
+  if (open) { lastT = 0; raf = requestAnimationFrame(tick); }
+}, { immediate: true });
 
-/**
- * Turn a page. Returns false when there is no page in that direction (the caller may then
- * switch to the previous / next wish). While the envelope is still opening, any turn just
- * skips the animation.
- */
-function turn(dir) {
+const onPointerEnter = (e) => { if (e.pointerType === 'mouse') hovered.value = true; };
+const onPointerLeave = (e) => { if (e.pointerType === 'mouse') hovered.value = false; };
+
+/** Arrow keys / swipes: while the envelope is still opening they just skip it. Returns false otherwise
+ *  (the caller then switches to the previous / next wish). */
+function turn() {
   if (phase.value === 'envelope') { finishEnvelope(); return true; }
-  const target = page.value + dir;
-  if (!paged.value || target < 0 || target >= pageCount.value) return false;
-  page.value = target;
-  return true;
+  return false;
 }
 defineExpose({ turn });
 
-watch(text, paginate);
+watch(text, measure);
 const ro = new ResizeObserver(() => {
-  if (viewport.value && Math.abs(viewport.value.clientWidth - lastWidth) > 1) paginate();
+  if (viewport.value && Math.abs(viewport.value.clientWidth - lastWidth) > 1) measure();
 });
 watch(viewport, (el, old) => {
   if (old) ro.unobserve(old);
-  if (el) { ro.observe(el); paginate(); }
+  if (el) { ro.observe(el); measure(); }
 });
-document.fonts?.ready.then(() => paginate());
-onBeforeUnmount(() => { ro.disconnect(); clearEnvTimers(); });
+document.fonts?.ready.then(() => measure());
+onBeforeUnmount(() => { ro.disconnect(); clearEnvTimers(); cancelAnimationFrame(raf); });
 
 // touch swipe on the card itself
-let touchX = null;
-const onTouchStart = (e) => (touchX = e.touches[0].clientX);
+// (touching the letter also pauses auto-scroll; it resumes a moment after the finger lifts)
+let touchX = null, touchY = null;
+const onTouchStart = (e) => { touching = true; touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; };
 const onTouchEnd = (e) => {
+  touching = false;
+  resumeAt = performance.now() + RESUME_DELAY;
   if (touchX == null) return;
-  const dx = e.changedTouches[0].clientX - touchX;
+  const dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
   touchX = null;
-  if (dx < -50) { if (!turn(1)) emit('next'); }
-  else if (dx > 50) { if (!turn(-1)) emit('prev'); }
+  if (Math.abs(dy) > Math.abs(dx)) return; // a vertical drag scrolls the letter
+  if (dx < -50) { if (!turn()) emit('next'); }
+  else if (dx > 50) { if (!turn()) emit('prev'); }
 };
 </script>
 
@@ -202,6 +228,7 @@ const onTouchEnd = (e) => {
       :style="[{ '--accent': accent }, anchor ? { left: anchor.letterLeft + 'px', right: 'auto', width: anchor.letterW + 'px' } : null]"
       @touchstart.passive="onTouchStart"
       @touchend="onTouchEnd"
+      @touchcancel="onTouchEnd"
     >
       <!-- ===== envelope opening animation ===== -->
       <div v-if="phase === 'envelope'" class="env-stage" :title="t('card.skip')" @click="finishEnvelope">
@@ -219,7 +246,7 @@ const onTouchEnd = (e) => {
 
       <!-- ===== the letter ===== -->
       <Transition :name="cardTransition" mode="out-in" @after-enter="unfolding = false">
-        <article v-if="phase === 'open'" :key="wish._id" class="letter">
+        <article v-if="phase === 'open'" ref="letterEl" :key="wish._id" class="letter" @pointerenter="onPointerEnter" @pointerleave="onPointerLeave">
           <span class="tape" aria-hidden="true" />
           <i class="crease c1" aria-hidden="true" /><i class="crease c2" aria-hidden="true" />
           <button class="close" :aria-label="t('card.close')" @click="emit('close')">✕</button>
@@ -239,17 +266,17 @@ const onTouchEnd = (e) => {
           </header>
 
           <blockquote class="body" :lang="cardLang === 'original' ? wish.originalLang : cardLang">
-            <div ref="viewport" class="viewport ruled" :style="paged ? { height: pageH + 'px' } : fillH ? { height: fillH + 'px' } : null">
-              <div ref="flow" class="flow" :class="{ paged }" :style="flowStyle">{{ text }}</div>
+            <div
+              ref="viewport"
+              class="viewport ruled"
+              :class="{ scrollable, 'at-top': atTop, 'at-end': atEnd }"
+              :style="sheetH ? { height: sheetH + 'px' } : null"
+            >
+              <div ref="flow" class="flow">{{ text }}</div>
             </div>
           </blockquote>
 
           <div class="sign-row">
-            <div v-if="pageCount > 1" class="pager">
-              <button class="pg" :disabled="page === 0" :aria-label="t('card.prevPage')" @click="turn(-1)">‹</button>
-              <span class="pnum">{{ t('card.page', { n: page + 1, total: pageCount }) }}</span>
-              <button class="pg" :disabled="page >= pageCount - 1" :aria-label="t('card.nextPage')" @click="turn(1)">›</button>
-            </div>
             <p class="sign">— {{ wish.nickname }}</p>
           </div>
 
@@ -403,16 +430,18 @@ const onTouchEnd = (e) => {
   background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--lh) * 1em - 1px),
     var(--rule) calc(var(--lh) * 1em - 1px), var(--rule) calc(var(--lh) * 1em));
 }
-.viewport { overflow: hidden; min-height: calc(var(--lh) * 2em); }
+.viewport { overflow: hidden; min-height: calc(var(--lh) * 2em); background-attachment: local; }
+/* long letters scroll (by themselves, or by hand); the edges fade where there is more text */
+.viewport.scrollable { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(138, 110, 85, .45) transparent;
+  --fade-top: 18px; --fade-end: 26px;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-end)), transparent 100%); }
+.viewport.scrollable.at-top { --fade-top: 0px; }
+.viewport.scrollable.at-end { --fade-end: 0px; }
+.viewport::-webkit-scrollbar { width: 4px; }
+.viewport::-webkit-scrollbar-thumb { background: rgba(138, 110, 85, .45); border-radius: 4px; }
 .flow { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
-.flow.paged { column-fill: auto; }
 .sign-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; min-height: 26px; }
 .sign { margin: 0 0 0 auto; font-family: var(--hand); font-weight: 700; font-size: 18px; color: color-mix(in srgb, var(--accent) 40%, var(--ink)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
-.pager { display: flex; align-items: center; gap: 8px; }
-.pg { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--ink-dim); background: transparent; color: var(--ink); font-size: 14px; line-height: 1; padding: 0; transition: .2s; }
-.pg:disabled { opacity: .3; cursor: default; }
-.pg:not(:disabled):hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.pnum { font-size: 11.5px; font-style: italic; color: var(--ink-dim); font-variant-numeric: tabular-nums; min-width: 56px; text-align: center; }
 
 .letter-foot { flex-wrap: wrap; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(138, 110, 85, .45); }
 .langs { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 2px; font-family: var(--font); }

@@ -6,6 +6,7 @@
  *                                     freeze = fingers are closing for a pinch (keep the lock)
  *   'spin'    { impulse }              open palm swiped left / right → spin impulse (rad/s)
  *   'pinch'   {}                       thumb + index pinched (held briefly) → open the locked polaroid
+ *                                     (letter open: click whatever the finger cursor is on)
  *   'fist'    {}                       one fist held ~0.35 s → close the letter / gather the tree
  *   'scatter' {}                       both hands open → scatter the tree into the cosmos
  *   'gather'  {}                       both hands fists → gather it back
@@ -13,7 +14,8 @@
  *
  *  Robustness: a gesture counts only when it wins 60 % of the last 6 frames; nothing fires during
  *  the first 1.5 s after the camera starts; discrete gestures re-arm only after the hand changes
- *  shape, plus a short cooldown. While a letter is open ('modal' mode) only the fist works.
+ *  shape, plus a short cooldown. While a letter is open ('modal' mode) the index finger is a mouse
+ *  cursor ('aim'), a pinch clicks and a fist closes; swipes and two-hand gestures are off.
  */
 const WASM_BASE = '/mediapipe/wasm'; // self-hosted by scripts/copy-mediapipe-wasm.mjs
 const WASM_CDN_FALLBACK = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm';
@@ -87,7 +89,7 @@ export class GestureController {
       : { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user', frameRate: { ideal: 30 } };
   }
 
-  /** 'browse' (tree) | 'modal' (a letter is open: only the fist works) */
+  /** 'browse' (tree) | 'modal' (a letter is open: finger cursor, pinch = click, fist = close) */
   setMode(mode) {
     if (mode === this.mode) return;
     this.mode = mode;
@@ -349,22 +351,22 @@ export class GestureController {
     let status = g.toLowerCase();
     if (both) status = both === 'open' ? 'both_open' : 'both_fist';
 
+    // aim with the index finger (not while both hands are spread or a fist is made);
+    // with a letter open this is the mouse cursor, and the pinch clicks
+    this.emit('aim', both || g === 'FIST' ? null : { x: this.pointer.x, y: this.pointer.y, freeze: prePinch || g === 'PINCH' });
+
+    this.holds.pinch = g === 'PINCH' ? this.holds.pinch + dt : 0;
+    if (g !== 'PINCH') this.armed.pinch = true;
+    if (!warm && this.armed.pinch && this.holds.pinch >= o.pinchHold && this._fire('pinch', now)) this.armed.pinch = false;
+
     if (this.mode === 'browse') {
-      // aim with the index finger (not while both hands are spread or a fist is made)
-      this.emit('aim', both || g === 'FIST' ? null : { x: this.pointer.x, y: this.pointer.y, freeze: prePinch || g === 'PINCH' });
-
-      this.holds.pinch = g === 'PINCH' ? this.holds.pinch + dt : 0;
-      if (g !== 'PINCH') this.armed.pinch = true;
-      if (!warm && this.armed.pinch && this.holds.pinch >= o.pinchHold && this._fire('pinch', now)) this.armed.pinch = false;
-
       if (!both && g === 'OPEN' && Math.abs(palmDx) > o.swipeMin) {
         this.emit('spin', { impulse: palmDx * o.swipeGain });
         status = 'swipe';
       }
-    } else {
-      this.emit('aim', null);
-      if (status !== 'fist') status = 'paused';
-    }
+    } else if (!both) {
+      status = g === 'PINCH' ? 'click' : g === 'FIST' ? 'fist' : g === 'POINT' ? 'cursor' : 'paused';
+    } else status = 'paused';
 
     // one fist: close the letter / gather the tree
     this.holds.fist = !both && g === 'FIST' ? this.holds.fist + dt : 0;

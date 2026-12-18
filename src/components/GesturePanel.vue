@@ -24,8 +24,8 @@ const status = ref({ hands: 0, gesture: 'idle', fps: 0, cooldown: 0 });
 let controller = null;
 
 const legend = computed(() => [
-  { key: 'aim', icon: '☝️', active: props.mode === 'browse' },
-  { key: 'pinch', icon: '👌', active: props.mode === 'browse' },
+  { key: 'aim', icon: '☝️', active: true },
+  { key: 'pinch', icon: '👌', active: true },
   { key: 'swipe', icon: '🖐️', active: props.mode === 'browse' },
   { key: 'scatter', icon: '👐', active: props.mode === 'browse' },
   { key: 'gather', icon: '✊✊', active: props.mode === 'browse' },
@@ -33,7 +33,7 @@ const legend = computed(() => [
 ]);
 
 const statusText = computed(() => t('gesture.state.' + status.value.gesture));
-const HIGHLIGHT = { point: 'aim', pinch: 'pinch', swipe: 'swipe', open: 'swipe', both_open: 'scatter', both_fist: 'gather', fist: 'fist' };
+const HIGHLIGHT = { point: 'aim', cursor: 'aim', pinch: 'pinch', click: 'pinch', swipe: 'swipe', open: 'swipe', both_open: 'scatter', both_fist: 'gather', fist: 'fist' };
 const highlightKey = computed(() => HIGHLIGHT[status.value.gesture] || '');
 
 async function toggleCamera() {
@@ -119,7 +119,7 @@ onBeforeUnmount(() => {
           <span class="ico">{{ g.icon }}</span>
           <span class="txt">
             <b>{{ t(`gesture.legend.${g.key}.name`) }}</b>
-            <small>{{ t(`gesture.legend.${g.key}.desc`) }}</small>
+            <small>{{ t(`gesture.legend.${g.key}.${mode === 'modal' && (g.key === 'aim' || g.key === 'pinch') ? 'descLetter' : 'desc'}`) }}</small>
           </span>
         </li>
       </ul>

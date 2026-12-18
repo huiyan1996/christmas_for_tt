@@ -105,14 +105,29 @@ function wakeHint() {
 watch(hintKey, wakeHint);
 
 /* -------------------------------------------------- gestures */
+// with a letter open the index finger drives an on-screen cursor (client px) and a pinch clicks
+const fingerCursor = ref(null);
+const cursorClick = ref(0); // bumps on every pinch-click (restarts the ripple) // { x, y, target: bool, pressing: bool } | null
+const CLICKABLE = 'button:not(:disabled), a[href], [role="button"], label';
+function clickableAt(x, y) {
+  return document.elementFromPoint(x, y)?.closest(CLICKABLE) || null;
+}
 function onGestureAim(p) {
   scene.value?.setAim(p && !focused.value ? { x: p.x, y: p.y } : null, { freeze: !!p?.freeze });
+  if (!p || !focused.value) { fingerCursor.value = null; return; }
+  const x = ((p.x + 1) / 2) * innerWidth, y = ((1 - p.y) / 2) * innerHeight;
+  fingerCursor.value = { x, y, target: !!clickableAt(x, y), pressing: !!p.freeze };
 }
 function onGestureSpin(impulse) {
   if (!focused.value) scene.value?.addSpin(impulse);
 }
 function onGesturePinch() {
-  if (focused.value) return;
+  if (focused.value) {
+    const c = fingerCursor.value;
+    const el = c && clickableAt(c.x, c.y);
+    if (el) { el.click(); cursorClick.value++; }
+    return;
+  }
   const idx = scene.value?.openLocked() ?? -1; // opens through onItemClick
   if (idx >= 0) showToast(t('gesture.fired.pinch'));
   else showToast(t('tree.noTarget'), 'warn');
@@ -138,6 +153,7 @@ function onGestureGather() {
 }
 function onCameraChange(on) {
   cameraOn.value = on;
+  if (!on) fingerCursor.value = null;
   if (!on) scene.value?.releaseAim();
 }
 
@@ -200,7 +216,7 @@ onMounted(async () => {
         if (reportFps(fps)) showToast(t('perf.switched'), 'warn');
       },
     }, { lowSpec: isLowSpec.value });
-    if (import.meta.env.DEV) window.__tree = { scene: scene.value, openWish, setScattered };
+    if (import.meta.env.DEV) window.__tree = { scene: scene.value, openWish, setScattered, gesture: { aim: onGestureAim, pinch: onGesturePinch } };
   } catch (e) {
     console.error('[tree] WebGL unavailable', e);
     sceneError.value = true;
@@ -295,12 +311,24 @@ onBeforeUnmount(() => {
       :direction="slideDir"
       :anchor="letterAnchor"
       :gesture-active="cameraOn"
+      :pointer="fingerCursor"
       :index="currentIndex"
       :total="wishes.length"
       @close="closeWish"
       @next="step(1)"
       @prev="step(-1)"
     />
+
+    <!-- gesture finger cursor (letter open) -->
+    <div
+      v-if="fingerCursor && focused"
+      class="finger-cursor"
+      :class="{ target: fingerCursor.target, pressing: fingerCursor.pressing }"
+      :style="{ transform: `translate(${fingerCursor.x}px, ${fingerCursor.y}px)` }"
+      aria-hidden="true"
+    >
+      <i :key="cursorClick" class="ripple" :class="{ go: cursorClick }" />
+    </div>
 
     <GesturePanel
       :mode="gestureMode"
@@ -318,6 +346,24 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .tree-view { position: fixed; inset: 0; background: var(--bg); }
+.finger-cursor {
+  position: fixed; left: 0; top: 0; z-index: 60; width: 0; height: 0; pointer-events: none;
+  will-change: transform; transition: transform 60ms linear;
+}
+.finger-cursor::before { /* ring */
+  content: ''; position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; border-radius: 50%;
+  border: 2px solid rgba(245, 215, 142, .95); background: rgba(245, 215, 142, .12);
+  box-shadow: 0 0 14px rgba(245, 215, 142, .55), 0 0 0 1px rgba(0, 0, 0, .25);
+  transition: transform .18s ease, background .18s ease;
+}
+.finger-cursor::after { /* dot */
+  content: ''; position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: #fff6dd;
+}
+.finger-cursor.target::before { transform: scale(1.35); background: rgba(245, 215, 142, .28); }
+.finger-cursor.pressing::before { transform: scale(.8); }
+.finger-cursor .ripple { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #f5d78e; opacity: 0; }
+.finger-cursor .ripple.go { animation: cursor-ripple .5s ease-out; }
+@keyframes cursor-ripple { from { opacity: .9; transform: scale(.8); } to { opacity: 0; transform: scale(2.4); } }
 .scene { position: absolute; inset: 0; cursor: grab; outline: none; }
 .scene:active { cursor: grabbing; }
 .scene-note { position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 6; color: var(--text-dim); font-size: 13px; }
