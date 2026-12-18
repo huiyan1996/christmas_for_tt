@@ -11,6 +11,7 @@ import { getWishesCollection } from '../lib/db.js';
 import { json, preflight, toPublicWish } from '../lib/http.js';
 import { validateWishInput } from '../lib/sanitize.js';
 import { translateToAll } from '../lib/translate.js';
+import { isSubmitOpen } from '../lib/deadline.js';
 
 const RATE_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
 const RATE_MAX = 5;                    // max wishes per IP per window
@@ -31,6 +32,7 @@ export const handler = async (event, context) => {
 
   if (event.httpMethod === 'OPTIONS') return preflight();
   if (event.httpMethod !== 'POST') return json(405, { error: 'method_not_allowed' });
+  if (!isSubmitOpen()) return json(403, { error: 'closed' });
 
   const rawBody = event.isBase64Encoded
     ? Buffer.from(event.body || '', 'base64').toString('utf8')

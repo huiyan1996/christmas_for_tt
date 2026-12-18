@@ -3,14 +3,17 @@
  * /admin — hidden wish manager (not linked from the menu).
  * Password login → paginated list with search, multi-select + bulk delete,
  * review tabs (new wishes wait as 'pending' until approved onto the public tree),
- * per-row edit (everything except the submit date) and delete.
+ * per-row edit (everything except the submit date) and delete, and adding a polaroid by hand
+ * (letters sent to an admin privately: no deadline / minimum length, goes straight onto the tree).
  * All wish text is rendered with {{ }} / v-model only (auto-escaped).
  */
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useI18n } from '../i18n/index.js';
-import { LIMITS } from '../constants.js';
-import { FRAMES, frameOf, frameStyle } from '../frames.js';
-import { adminToken, login, logout, listWishes, updateWish, deleteWishes, moderateWishes, retranslate, AdminError } from '../api/admin.js';
+import { LIMITS, PRESETS } from '../constants.js';
+import { DEFAULT_FRAME, frameOf, frameStyle } from '../frames.js';
+import { adminToken, login, logout, listWishes, updateWish, deleteWishes, moderateWishes, retranslate, createWish, AdminError } from '../api/admin.js';
+import { uploadPhoto, ApiError } from '../api/wishes.js';
+import AdminPhotoPicker from '../components/AdminPhotoPicker.vue';
 
 const { t, locale } = useI18n();
 const errText = (e) => t('admin.err.' + (e instanceof AdminError ? e.code : 'server_error'));
@@ -166,10 +169,12 @@ const formErrors = ref({});
 const saving = ref(false);
 const translating = ref(false);
 const formNote = ref('');
+const editPhoto = reactive({ kind: 'current', preset: PRESETS[0].id, blob: null });
+const editPhase = ref(''); // '' | 'uploading' | 'saving'
 let snapshot = '';
 
 const LANGS = ['zh', 'en', 'th', 'other'];
-const dirty = computed(() => editing.value && JSON.stringify(form) !== snapshot);
+const dirty = computed(() => editing.value && (JSON.stringify(form) !== snapshot || editPhoto.kind !== 'current'));
 
 function openEdit(w) {
   editing.value = w;
@@ -180,6 +185,7 @@ function openEdit(w) {
     content: { original: '', zh: '', en: '', th: '', ...w.content },
   });
   snapshot = JSON.stringify(form);
+  Object.assign(editPhoto, { kind: w.photo ? 'current' : 'preset', preset: PRESETS[0].id, blob: null });
   formErrors.value = {};
   formNote.value = '';
 }
@@ -206,28 +212,97 @@ async function doRetranslate() {
 }
 async function save() {
   if (saving.value) return;
-  saving.value = true;
   formErrors.value = {};
+  if (editPhoto.kind === 'photo' && !editPhoto.blob) { formErrors.value = { photo: 'required' }; return; }
+  saving.value = true;
   try {
-    const updated = await updateWish(editing.value._id, JSON.parse(JSON.stringify(form)));
+    if (editPhoto.kind === 'photo') editPhase.value = 'uploading';
+    const photo = await photoPayload(editPhoto);
+    editPhase.value = 'saving';
+    const updated = await updateWish(editing.value._id, { ...JSON.parse(JSON.stringify(form)), ...(photo ? { photo } : {}) });
     const i = items.value.findIndex((w) => w._id === updated._id);
     if (i >= 0) items.value[i] = updated;
     showToast(t('admin.saved'));
     closeEdit(true);
   } catch (e) {
-    if (e instanceof AdminError && e.code === 'validation') formErrors.value = e.fields;
+    if (e instanceof AdminError && e.code === 'validation') {
+      formErrors.value = e.fields;
+      if (e.fields.photo) uploads.delete(editPhoto.blob); // signature rejected: upload again next time
+    } else if (e instanceof ApiError) formErrors.value = { photo: e.code === 'photo_invalid' ? 'invalid' : 'upload_failed' };
     else showToast(errText(e), 'err');
     if (e instanceof AdminError && e.code === 'not_found') { closeEdit(true); load(); }
   } finally {
     saving.value = false;
+    editPhase.value = '';
   }
 }
 const fieldErr = (k) => (formErrors.value[k] ? t('admin.err.' + formErrors.value[k]) : '');
 const len = (s) => Array.from(s || '').length;
 
+/* ------------------------------------------------------------------ photos (add + edit) */
+const uploads = new WeakMap(); // blob → /api/upload result, so a failed save doesn't upload the same photo twice
+/** { kind, preset, blob } from AdminPhotoPicker → the photo field the API wants (undefined = keep the current one) */
+async function photoPayload({ kind, preset, blob }) {
+  if (kind === 'preset') return { preset };
+  if (kind !== 'photo') return undefined;
+  let r = uploads.get(blob);
+  if (!r) { r = await uploadPhoto(blob, { token: adminToken.value }); uploads.set(blob, r); }
+  if (r.demo) throw new AdminError('no_backend', 0);
+  return { url: r.url, sig: r.sig, key: r.key };
+}
+
+/* ------------------------------------------------------------------ add a polaroid */
+const adding = ref(false);
+const addForm = reactive({ nickname: '', message: '', kind: 'preset', preset: PRESETS[0].id, frame: DEFAULT_FRAME, blob: null });
+const addErrors = ref({});
+const addBusy = ref(''); // '' | 'uploading' | 'saving'
+const addDirty = computed(() => !!(addForm.nickname.trim() || addForm.message.trim() || addForm.blob));
+
+function openAdd() {
+  Object.assign(addForm, { nickname: '', message: '', kind: 'preset', preset: PRESETS[0].id, frame: DEFAULT_FRAME, blob: null });
+  addErrors.value = {};
+  adding.value = true;
+}
+function closeAdd(force = false) {
+  if (addBusy.value) return;
+  if (!force && addDirty.value && !window.confirm(t('admin.unsaved'))) return;
+  adding.value = false;
+}
+async function saveAdd() {
+  if (addBusy.value) return;
+  const errs = {};
+  if (!addForm.nickname.trim()) errs.nickname = 'required';
+  if (!addForm.message.trim()) errs.message = 'required';
+  if (addForm.kind === 'photo' && !addForm.blob) errs.photo = 'required';
+  addErrors.value = errs;
+  if (Object.keys(errs).length) return;
+  try {
+    if (addForm.kind === 'photo') addBusy.value = 'uploading';
+    const photo = await photoPayload(addForm);
+    addBusy.value = 'saving';
+    const wish = await createWish({ nickname: addForm.nickname.trim(), message: addForm.message.trim(), frame: addForm.frame, photo });
+    addBusy.value = '';
+    closeAdd(true);
+    showToast(t('admin.added', { name: wish.nickname }));
+    if (statusTab.value === 'pending') statusTab.value = 'approved'; // the watcher reloads
+    else { page.value = 1; await load(); }
+  } catch (e) {
+    if (e instanceof AdminError && e.code === 'validation') {
+      addErrors.value = e.fields;
+      if (e.fields.photo) uploads.delete(addForm.blob);
+    } else if (e instanceof ApiError) {
+      addErrors.value = { photo: e.code === 'photo_invalid' ? 'invalid' : 'upload_failed' };
+    } else showToast(errText(e), 'err');
+  } finally {
+    addBusy.value = '';
+  }
+}
+const addErr = (k) => (addErrors.value[k] ? t('admin.err.' + addErrors.value[k]) : '');
+
 /* ------------------------------------------------------------------ page setup */
 function onKey(e) {
   if (e.key === 'Escape' && editing.value) closeEdit();
+  else if (e.key === 'Escape' && adding.value) closeAdd();
 }
 let robots = null;
 onMounted(() => {
@@ -272,6 +347,7 @@ onBeforeUnmount(() => {
       <header class="top">
         <h1>{{ t('admin.title') }} <small>{{ t('admin.total', { n: total }) }}</small></h1>
         <div class="top-actions">
+          <button class="btn btn-gold" @click="openAdd">＋ {{ t('admin.add') }}</button>
           <button class="btn" :disabled="loading" @click="load">↻ {{ t('admin.refresh') }}</button>
           <button class="btn" @click="doLogout">{{ t('admin.logout') }}</button>
         </div>
@@ -372,17 +448,13 @@ onBeforeUnmount(() => {
             </label>
           </div>
 
-          <div class="field polaroid-note">
+          <div class="field">
             <span>{{ t('admin.photo') }} · {{ t('frames.admin') }}</span>
-            <p>
-              <span class="note-card" :style="frameStyle(form.frame)"><img v-if="editing.photo" :src="editing.photo.src" alt="" /></span>
-              <span class="frame-pick" role="radiogroup" :aria-label="t('frames.admin')">
-                <label v-for="f in FRAMES" :key="f.id" :class="{ on: form.frame === f.id }">
-                  <input v-model="form.frame" type="radio" name="frame" :value="f.id" class="sr-only" />
-                  <i :style="frameStyle(f.id)" />{{ t('frames.' + f.id) }}
-                </label>
-              </span>
-            </p>
+            <AdminPhotoPicker
+              v-model:kind="editPhoto.kind" v-model:preset="editPhoto.preset" v-model:frame="form.frame" v-model:blob="editPhoto.blob"
+              :current="editing.photo?.src || ''" :disabled="saving" @error="(c) => (formErrors = { ...formErrors, photo: c })"
+            />
+            <small v-if="fieldErr('photo')" class="err">{{ fieldErr('photo') }}</small>
           </div>
 
           <label class="field">
@@ -405,7 +477,48 @@ onBeforeUnmount(() => {
 
           <footer class="dlg-foot">
             <button type="button" class="btn" @click="closeEdit()">{{ t('admin.cancel') }}</button>
-            <button type="submit" class="btn btn-gold" :disabled="saving || !dirty">{{ saving ? t('admin.saving') : t('admin.save') }}</button>
+            <button type="submit" class="btn btn-gold" :disabled="saving || !dirty">{{ editPhase === 'uploading' ? t('submit.uploading') : saving ? t('admin.saving') : t('admin.save') }}</button>
+          </footer>
+        </form>
+      </div>
+    </Transition>
+
+    <!-- ===================== add-a-polaroid dialog ===================== -->
+    <Transition name="fade">
+      <div v-if="adding" class="overlay" @mousedown.self="closeAdd()">
+        <form class="dialog glass" role="dialog" aria-modal="true" novalidate @submit.prevent="saveAdd">
+          <header class="dlg-head">
+            <h2>{{ t('admin.addTitle') }}</h2>
+            <button type="button" class="btn btn-icon" :aria-label="t('admin.cancel')" :disabled="!!addBusy" @click="closeAdd()">✕</button>
+          </header>
+          <p class="dim small">{{ t('admin.addHint') }}</p>
+
+          <label class="field">
+            <span>{{ t('admin.colName') }} <em>{{ len(addForm.nickname) }}/{{ LIMITS.nickname }}</em></span>
+            <input v-model="addForm.nickname" :maxlength="LIMITS.nickname" :class="{ invalid: addErr('nickname') }" @input="addErrors.nickname = ''" />
+            <small v-if="addErr('nickname')" class="err">{{ addErr('nickname') }}</small>
+          </label>
+
+          <label class="field">
+            <span>{{ t('admin.addMessage') }} <em>{{ len(addForm.message) }}</em></span>
+            <textarea v-model="addForm.message" rows="6" :class="{ invalid: addErr('message') }" @input="addErrors.message = ''" />
+            <small v-if="addErr('message')" class="err">{{ addErr('message') }}</small>
+          </label>
+
+          <div class="field">
+            <span>{{ t('admin.photo') }} · {{ t('frames.admin') }}</span>
+            <AdminPhotoPicker
+              v-model:kind="addForm.kind" v-model:preset="addForm.preset" v-model:frame="addForm.frame" v-model:blob="addForm.blob"
+              :disabled="!!addBusy" @error="(c) => (addErrors = { ...addErrors, photo: c })"
+            />
+            <small v-if="addErr('photo')" class="err">{{ addErr('photo') }}</small>
+          </div>
+
+          <footer class="dlg-foot">
+            <button type="button" class="btn" :disabled="!!addBusy" @click="closeAdd()">{{ t('admin.cancel') }}</button>
+            <button type="submit" class="btn btn-gold" :disabled="!!addBusy">
+              {{ addBusy === 'uploading' ? t('submit.uploading') : addBusy === 'saving' ? t('admin.adding') : t('admin.addSave') }}
+            </button>
           </footer>
         </form>
       </div>
@@ -485,15 +598,6 @@ textarea { resize: vertical; line-height: 1.55; }
 .btn.sm.approve { color: #1d1606; background: linear-gradient(135deg, #f1d79a, #d7a85d); border-color: transparent; }
 .thumb { flex: 0 0 auto; display: block; width: 30px; height: 36px; padding: 2px 2px 6px; background: var(--frame-bg); border-radius: 2px; }
 .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.polaroid-note p { margin: 4px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.polaroid-note p { align-items: flex-start; gap: 16px; }
-.note-card { display: block; width: 90px; padding: 5px 5px 16px; border-radius: 2px; background: var(--frame-bg); box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
-.note-card img { display: block; width: 100%; height: 100px; object-fit: cover; }
-.frame-pick { display: flex; flex-direction: column; gap: 6px; }
-.frame-pick label { display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border-radius: 999px; cursor: pointer; font-size: 13px;
-  border: 1px solid var(--glass-border); color: var(--text-dim); }
-.frame-pick label.on { color: var(--text); border-color: var(--gold); background: rgba(245, 215, 142, .12); }
-.frame-pick i { width: 16px; height: 20px; border-radius: 2px; background: var(--frame-bg); }
 .msgs p { margin: 0 0 4px; display: flex; gap: 8px; font-size: 13.5px; line-height: 1.5; }
 .msgs i { flex: 0 0 38px; font-style: normal; font-size: 11px; font-weight: 700; color: var(--text-dim); padding-top: 2px; }
 .msgs i.orig { color: var(--gold); }

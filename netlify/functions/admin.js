@@ -5,9 +5,10 @@
  *   GET    /api/admin?page=1&pageSize=50&q=...&status=pending|approved
  *                                                               → { items, total, page, pageSize, pendingCount }
  *   POST   /api/admin?action=moderate  { ids, status }        → { updated }   status: 'approved' | 'pending'
- *   PATCH  /api/admin?id=<id>           { nickname, originalLang, content{original,zh,en,th} }
+ *   PATCH  /api/admin?id=<id>           { nickname, originalLang, content{original,zh,en,th}, frame?, photo? }
  *   DELETE /api/admin                   { ids: [...] }          → { deleted }
  *   POST   /api/admin?action=translate  { text }                → { originalLang, content }
+ *   POST   /api/admin?action=create     { nickname, message, photo, frame } → { wish }  (added straight onto the tree)
  *
  * Every call except login needs  Authorization: Bearer <token>.
  * Same-origin only (no CORS headers) and never cached.
@@ -16,7 +17,7 @@ import { createHash } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import { getWishesCollection, getCollection } from '../lib/db.js';
 import { adminConfigured, checkPassword, issueToken, verifyToken, bearer } from '../lib/auth.js';
-import { validateAdminEdit, LIMITS, frameOf } from '../lib/sanitize.js';
+import { validateAdminEdit, validateWishInput, LIMITS, frameOf } from '../lib/sanitize.js';
 import { photoSrc, deleteFromPicui } from '../lib/photo.js';
 import { translateToAll } from '../lib/translate.js';
 import { fixNames } from '../lib/names.js';
@@ -129,6 +130,8 @@ async function edit(event) {
   if (!check.ok) return reply(400, { error: 'validation', fields: check.errors });
 
   const col = await getWishesCollection();
+  // a replaced upload is removed from picui afterwards (best effort)
+  const oldKey = check.value.photo ? (await col.findOne({ _id: new ObjectId(id) }, { projection: { photo: 1 } }))?.photo?.key : null;
   const res = await col.findOneAndUpdate(
     { _id: new ObjectId(id) },
     { $set: { ...check.value, translationStatus: { edited: 'admin' }, updatedAt: new Date() } }, // createdAt never changes
@@ -136,6 +139,7 @@ async function edit(event) {
   );
   const doc = res && 'value' in res ? res.value : res; // driver v5 vs v6+ return shape
   if (!doc) return reply(404, { error: 'not_found' });
+  if (oldKey && oldKey !== doc.photo?.key) await deleteFromPicui([oldKey]).catch(() => {});
   return reply(200, { wish: toAdminWish(doc) });
 }
 
@@ -168,6 +172,23 @@ async function moderate(event) {
   return reply(200, { updated: res.modifiedCount });
 }
 
+/* ------------------------------------------------------------------ add a polaroid */
+// For letters sent to an admin privately: no deadline, no minimum length, no rate limit,
+// and it goes straight onto the tree (status 'approved').
+async function create(event) {
+  const { value, error } = parseBody(event);
+  if (error) return error;
+  const check = validateWishInput(value, { minMessage: 1 });
+  if (!check.ok) return reply(400, { error: 'validation', fields: check.errors });
+  const { nickname, message, ornamentType, photo, frame } = check.value;
+  const { originalLang, content, translationStatus } = await translateToAll(message);
+  const now = new Date();
+  const doc = { nickname, originalLang, content, ornamentType, photo, frame, translationStatus, status: 'approved', source: 'admin', createdAt: now, reviewedAt: now };
+  const { insertedId } = await (await getWishesCollection()).insertOne(doc);
+  doc._id = insertedId;
+  return reply(201, { wish: toAdminWish(doc) });
+}
+
 /* ------------------------------------------------------------------ re-translate */
 async function retranslate(event) {
   const { value, error } = parseBody(event);
@@ -195,6 +216,7 @@ export const handler = async (event, context) => {
       case 'POST':
         if (action === 'translate') return await retranslate(event);
         if (action === 'moderate') return await moderate(event);
+        if (action === 'create') return await create(event);
         return reply(400, { error: 'unknown_action' });
       default:
         return reply(405, { error: 'method_not_allowed' });

@@ -39,11 +39,27 @@ export function cleanText(input, maxLen) {
 }
 
 /**
+ * A wish's photo: { preset: 'preset-07' } or { url, sig, key } signed by /api/upload.
+ * An uploaded URL must come from our own /api/upload (signed), never from the client directly.
+ * @returns {{ photo: object|null, error?: 'required'|'invalid' }}
+ */
+export function parsePhoto(raw) {
+  const p = raw && typeof raw === 'object' ? raw : {};
+  if (p.preset !== undefined) return isPreset(p.preset) ? { photo: { preset: p.preset } } : { photo: null, error: 'invalid' };
+  if (p.url !== undefined) {
+    if (!verifyPhotoUrl(p.url, p.sig)) return { photo: null, error: 'invalid' };
+    return { photo: { url: p.url, key: typeof p.key === 'string' && /^[\w-]{1,64}$/.test(p.key) ? p.key : null } };
+  }
+  return { photo: null, error: 'required' };
+}
+
+/**
  * body.photo: { preset: 'preset-07' }  or  { url, sig, key } signed by /api/upload
  * body.frame: 'gold' | 'red' | 'black' (anything else falls back to gold)
+ * opts.minMessage: shortest letter accepted (public form: LIMITS.messageMin; admin: 1)
  * @returns {{ ok: true, value: {nickname, message, ornamentType, photo, frame} } | { ok: false, errors: Record<string,string> }}
  */
-export function validateWishInput(body) {
+export function validateWishInput(body, { minMessage = LIMITS.messageMin } = {}) {
   const errors = {};
   if (!body || typeof body !== 'object') return { ok: false, errors: { body: 'invalid_body' } };
 
@@ -57,17 +73,9 @@ export function validateWishInput(body) {
 
   if (!nickname) errors.nickname = errors.nickname || 'required';
   if (!message) errors.message = errors.message || 'required';
-  else if (Array.from(message).length < LIMITS.messageMin) errors.message = errors.message || 'too_short';
-  let photo = null;
-  const p = body.photo && typeof body.photo === 'object' ? body.photo : {};
-  if (p.preset !== undefined) {
-    if (isPreset(p.preset)) photo = { preset: p.preset };
-    else errors.photo = 'invalid';
-  } else if (p.url !== undefined) {
-    // an uploaded URL must come from our own /api/upload (signed), never from the client directly
-    if (!verifyPhotoUrl(p.url, p.sig)) errors.photo = 'invalid';
-    else photo = { url: p.url, key: typeof p.key === 'string' && /^[\w-]{1,64}$/.test(p.key) ? p.key : null };
-  } else errors.photo = 'required';
+  else if (Array.from(message).length < minMessage) errors.message = errors.message || 'too_short';
+  const { photo, error: photoError } = parsePhoto(body.photo);
+  if (photoError) errors.photo = photoError;
 
   // Honeypot field: real users never fill it (hidden input on the form)
   if (typeof body.website === 'string' && body.website.trim() !== '') errors.body = 'spam';
@@ -80,6 +88,7 @@ const LANG_CODES = ['zh', 'en', 'th', 'other'];
 
 /**
  * Admin edit of an existing wish. Everything except the submit date may change.
+ * body.photo is optional: leave it out to keep the current photo.
  * Empty translations fall back to the original text.
  * @returns {{ ok: true, value: object } | { ok: false, errors: Record<string,string> }}
  */
@@ -110,6 +119,11 @@ export function validateAdminEdit(body) {
   if (body.frame !== undefined) {
     if (FRAMES.includes(body.frame)) value.frame = body.frame;
     else errors.frame = 'invalid';
+  }
+  if (body.photo !== undefined) {
+    const { photo, error } = parsePhoto(body.photo);
+    if (error) errors.photo = error;
+    else value.photo = photo;
   }
   if (Object.keys(errors).length) return { ok: false, errors };
   return { ok: true, value };

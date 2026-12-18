@@ -7,6 +7,7 @@ import { FRAMES, DEFAULT_FRAME, frameStyle } from '../frames.js';
 import { compressPhoto } from '../photo/compress.js';
 import SnowBackground from '../components/SnowBackground.vue';
 import { LIMITS, PRESETS } from '../constants.js';
+import { submitOpen } from '../deadline.js';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -138,8 +139,18 @@ function another() {
 
     <div class="wrap">
       <Transition name="flip" mode="out-in">
+        <!-- ===== closed: letters ended 2026-12-24 12:00 GMT+8 ===== -->
+        <section v-if="!result && !submitOpen" key="closed" class="card glass closed">
+          <div class="closed-mark" aria-hidden="true">✉</div>
+          <h1>{{ t('submit.closedTitle') }}</h1>
+          <p class="sub">{{ t('submit.closedDesc') }}</p>
+          <div class="actions">
+            <button class="btn btn-gold" @click="router.push('/')">{{ t('submit.backToTree') }}</button>
+          </div>
+        </section>
+
         <!-- ===== form ===== -->
-        <form v-if="!result" key="form" class="card glass" novalidate @submit.prevent="submit">
+        <form v-else-if="!result" key="form" class="card glass" novalidate @submit.prevent="submit">
           <h1>{{ t('submit.title') }}</h1>
           <p class="sub">{{ t('submit.subtitle') }}</p>
 
@@ -360,6 +371,9 @@ input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px r
 .preview { max-height: 240px; overflow-y: auto; text-align: left; background: rgba(0, 0, 0, .22); border-radius: 12px; padding: 10px 14px; margin-bottom: 18px; font-size: 14px; }
 .preview p { margin: 6px 0; display: flex; gap: 10px; white-space: pre-wrap; word-break: break-word; }
 .preview b { flex: 0 0 38px; color: var(--gold); font-size: 12px; padding-top: 2px; }
+.closed { text-align: center; }
+.closed-mark { font-size: 40px; line-height: 1; color: var(--gold); margin-bottom: 14px; }
+.closed .sub { margin-bottom: 22px; }
 .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .burst { position: absolute; left: 50%; top: 90px; pointer-events: none; }
 .burst i { position: absolute; width: 8px; height: 8px; border-radius: 2px; background: hsl(calc(var(--i) * 47), 90%, 62%);

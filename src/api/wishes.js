@@ -56,13 +56,14 @@ export async function fetchWishes() {
 }
 
 /**
- * Upload a (compressed) photo to picui via /api/upload.
+ * Upload a (compressed) photo to picui via /api/upload. Pass the admin token to upload after the deadline.
  * @returns {Promise<{ url, sig, key, src, demo: boolean }>}
  */
-export async function uploadPhoto(blob) {
+export async function uploadPhoto(blob, { token = '' } = {}) {
   let res;
   try {
-    res = await fetch(UPLOAD_API, { method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg', Accept: 'application/json' }, body: blob });
+    const headers = { 'Content-Type': blob.type || 'image/jpeg', Accept: 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) };
+    res = await fetch(UPLOAD_API, { method: 'POST', headers, body: blob });
   } catch {
     throw new ApiError('network', 0);
   }
@@ -74,6 +75,7 @@ export async function uploadPhoto(blob) {
   }
   const data = await res.json().catch(() => ({}));
   if (res.ok) return { ...data, demo: false };
+  if (data.error === 'closed') throw new ApiError('closed', res.status);
   if (res.status === 429) throw new ApiError('rate_limited', 429);
   if (res.status === 413 || res.status === 415) throw new ApiError('photo_invalid', res.status);
   throw new ApiError('upload_failed', res.status);
@@ -115,6 +117,7 @@ export async function createWish({ nickname, message, photo = null, frame = 'gol
 
   const data = await res.json().catch(() => ({}));
   if (res.ok) return { wish: data.wish, demo: false, pending: !!data.pending };
+  if (data.error === 'closed') throw new ApiError('closed', res.status);
   if (res.status === 429) throw new ApiError('rate_limited', 429);
   if (res.status === 400) throw new ApiError('validation', 400, data.fields || {});
   throw new ApiError('server', res.status);
