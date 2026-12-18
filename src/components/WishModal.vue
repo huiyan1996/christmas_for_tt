@@ -248,7 +248,6 @@ const onTouchEnd = (e) => {
       <Transition :name="cardTransition" mode="out-in" @after-enter="unfolding = false">
         <article v-if="phase === 'open'" ref="letterEl" :key="wish._id" class="letter" @pointerenter="onPointerEnter" @pointerleave="onPointerLeave">
           <span class="tape" aria-hidden="true" />
-          <i class="crease c1" aria-hidden="true" /><i class="crease c2" aria-hidden="true" />
           <button class="close" :aria-label="t('card.close')" @click="emit('close')">✕</button>
 
           <!-- postage stamp with the ornament + postmark -->
@@ -386,11 +385,6 @@ const onTouchEnd = (e) => {
   opacity: .85; box-shadow: 0 1px 3px rgba(0, 0, 0, .15);
   clip-path: polygon(3% 0, 97% 4%, 100% 50%, 96% 100%, 2% 96%, 0 50%);
 }
-/* fold creases from being folded into the envelope */
-.crease { position: absolute; left: 0; right: 0; height: 2px; pointer-events: none;
-  background: linear-gradient(180deg, rgba(150, 110, 60, .14), rgba(255, 255, 255, .5)); }
-.crease.c1 { top: 33%; }
-.crease.c2 { top: 66%; }
 
 .close {
   position: absolute; z-index: 3; top: -10px; right: -10px; width: 28px; height: 28px; border-radius: 50%;
