@@ -41,17 +41,20 @@ export class ApiError extends Error {
   }
 }
 
-/** @returns {Promise<{ wishes: any[], demo: boolean }>} */
+/** Oldest first, so NO. 01 is the first letter ever sent. */
+const oldestFirst = (list) => [...list].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+
+/** @returns {Promise<{ wishes: any[], demo: boolean }>} oldest first */
 export async function fetchWishes() {
   try {
     const res = await fetch(API, { headers: { Accept: 'application/json' }, cache: 'no-store' });
     const type = res.headers.get('content-type') || '';
     if (!res.ok || !type.includes('application/json')) throw new Error('HTTP ' + res.status);
     const data = await res.json();
-    return { wishes: Array.isArray(data.wishes) ? data.wishes : [], demo: false };
+    return { wishes: oldestFirst(Array.isArray(data.wishes) ? data.wishes : []), demo: false };
   } catch (e) {
     console.warn('[api] backend unavailable, using demo data:', e.message);
-    return { wishes: [...localWishes(), ...DEMO_WISHES], demo: true };
+    return { wishes: oldestFirst([...localWishes(), ...DEMO_WISHES]), demo: true };
   }
 }
 
