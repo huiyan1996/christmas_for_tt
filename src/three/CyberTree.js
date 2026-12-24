@@ -173,7 +173,7 @@ export class CyberTree {
 
   /* ================================================================ items */
   /**
-   * Hang the wishes on the tree as polaroids. Newest first = highest on the tree.
+   * Hang the wishes on the tree as polaroids. The first one (NO. 01, the oldest letter) hangs highest.
    * @param {Array<{_id:string, nickname:string, photo?:{src:string}, createdAt:string}>} wishes
    */
   setWishes(wishes) {
