@@ -1,41 +1,18 @@
 # ---------------------------------------------------------------
-#  Netlify config — static SPA (Vite) + serverless functions
+#  Netlify config — static SPA (Vite), no backend
 # ---------------------------------------------------------------
 [build]
   command   = "npm run build"
   publish   = "dist"
-  functions = "netlify/functions"
 
 [build.environment]
   NODE_VERSION = "22"
 
-[functions]
-  node_bundler = "esbuild"
-  # keep the MongoDB driver as a real node_module (it has optional native deps)
-  external_node_modules = ["mongodb"]
-
-# /api/wishes        -> /.netlify/functions/wishes      (GET + POST dispatcher)
-# /api/get-wishes    -> /.netlify/functions/get-wishes
-# /api/create-wish   -> /.netlify/functions/create-wish
-[[redirects]]
-  from   = "/api/*"
-  to     = "/.netlify/functions/:splat"
-  status = 200
-  force  = true
-
-# SPA fallback so /submit (history mode) works on refresh
+# SPA fallback: so /submit (history mode) works on refresh
 [[redirects]]
   from   = "/*"
   to     = "/index.html"
   status = 200
-
-# `netlify dev` = Vite (5173) + functions, served together on 8888
-[dev]
-  framework  = "#custom"
-  command    = "npm run dev:vite"
-  targetPort = 5173
-  port       = 8888
-  autoLaunch = true
 
 [[headers]]
   for = "/mediapipe/*"
@@ -48,12 +25,6 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy        = "strict-origin-when-cross-origin"
     Permissions-Policy     = "camera=(self), microphone=()"
-
-[[headers]]
-  for = "/admin"
-  [headers.values]
-    X-Robots-Tag  = "noindex, nofollow"
-    Cache-Control = "no-store"
 
 [[headers]]
   for = "/audio/*"
