@@ -281,6 +281,7 @@ onBeforeUnmount(() => {
           <button type="button" class="pill icon" :aria-pressed="sfxOn" :title="sfxOn ? t('tree.sfxOn') : t('tree.sfxOff')" @click.stop="sfxOn = !sfxOn">
             {{ sfxOn ? '🔊' : '🔇' }}
           </button>
+          <RouterLink to="/submit" class="pill primary">{{ t('tree.makeWish') }}</RouterLink>
         </div>
         <div class="status">{{ statusText }}</div>
       </section>

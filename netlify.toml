@@ -8,7 +8,7 @@
 [build.environment]
   NODE_VERSION = "22"
 
-# SPA fallback: old links (/submit, /admin) land on the tree
+# SPA fallback: so /submit (history mode) works on refresh
 [[redirects]]
   from   = "/*"
   to     = "/index.html"

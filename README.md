@@ -3,7 +3,8 @@
 Vue 3 + Vite · Three.js (bloom / particles) · MediaPipe HandLandmarker · fully static · 中 / EN / ไทย
 
 - **`/`**: a full-screen particle Christmas tree in midnight navy and champagne gold: an emerald particle cone, a golden ribbon that lights up from the bottom, metal beads, a crystal star, glowing ground with particle snowflakes, a "Merry Christmas" caption in gold dust and falling snow. Every wish hangs on it as a **polaroid**. A magic wand follows the mouse (or your index finger) and locks onto the nearest polaroid; click it and it flies to the front with the letter beside it. The tree can also burst into a galaxy with the polaroids orbiting around it. Small synthesized sound effects play on lock-on, open, close and scatter (🔊 button to mute).
-- The letters are closed and the site is static: every letter is in `public/data/wishes.json`, uploaded photos are in `public/data/photos/`. No database or functions. The old backend (submit form, `/admin`, MongoDB) is in the git history.
+- The letters are closed and the site is static: every letter is in `public/data/wishes.json`, uploaded photos are in `public/data/photos/`. No database or functions. The old backend (submit form, `/admin`, MongoDB) is kept on the branch `backup/admin-mongodb`.
+- **`/submit`**: shows that letters are closed.
 
 ---
 
@@ -21,7 +22,7 @@ christmas_project_tt/
 │   └── copy-mediapipe-wasm.mjs     # self-hosts MediaPipe WASM in public/mediapipe/wasm
 └── src/
     ├── main.js · App.vue · constants.js
-    ├── router/index.js             # / (anything else redirects there)
+    ├── router/index.js             # / and /submit (history mode)
     ├── i18n/                       # tiny reactive i18n + zh/en/th dictionary
     ├── api/                        # loads /data/wishes.json
     ├── gestures/
@@ -31,8 +32,8 @@ christmas_project_tt/
     │   ├── cyberParts.js           # particle cone, ribbon, beads, star, ground, caption, snow, wand
     │   └── focusLayout.js          # where the focused polaroid and the letter sit (shared with the UI)
     ├── sfx.js                      # synthesized sound effects (WebAudio), on/off remembered
-    ├── components/                 # AppHeader, GesturePanel, WishModal (letter), OrnamentIcon
-    └── views/                      # TreeView.vue
+    ├── components/                 # AppHeader, GesturePanel, WishModal (letter), OrnamentIcon, SnowBackground
+    └── views/                      # TreeView.vue, SubmitView.vue
 ```
 
 ## 2. 交互 / Interaction

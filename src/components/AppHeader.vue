@@ -23,6 +23,11 @@ const musicTitle = computed(() => (musicOn.value ? t('music.turnOff') : t('music
       <span class="brand-text">{{ t('brand') }}<small>TONGTONG-CNFC CHRISTMAS PROJECT</small></span>
     </RouterLink>
 
+    <nav class="nav glass">
+      <RouterLink to="/" class="nav-link" exact-active-class="active">🎄 <span>{{ t('nav.tree') }}</span></RouterLink>
+      <RouterLink to="/submit" class="nav-link" active-class="active">✍️ <span>{{ t('nav.submit') }}</span></RouterLink>
+    </nav>
+
     <div class="music glass" :class="{ on: musicOn, playing }">
       <button
         class="m-toggle"
@@ -70,6 +75,10 @@ const musicTitle = computed(() => (musicOn.value ? t('music.turnOff') : t('music
 .brand-mark svg { width: 19px; height: 19px; transform: rotate(-45deg); }
 .brand-text { font-family: var(--serif); font-size: 16px; letter-spacing: .12em; line-height: 1.1; }
 .brand-text small { display: block; margin-top: 4px; color: #bca981; font: 9px/1.1 system-ui, sans-serif; letter-spacing: .14em; }
+.nav { display: flex; padding: 4px; border-radius: 999px; gap: 2px; }
+.nav-link { padding: 7px 14px; border-radius: 999px; text-decoration: none; font-size: 14px; color: var(--text-dim); transition: .2s; }
+.nav-link:hover { color: var(--text); }
+.nav-link.active { background: rgba(245, 215, 142, .16); color: #fae6b7; }
 .quality { display: flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 999px; font-size: 13px; color: var(--text-dim); border: 1px solid var(--glass-border); }
 .quality:hover { color: var(--text); }
 .quality.low { color: #8fe9d8; }
@@ -94,6 +103,8 @@ const musicTitle = computed(() => (musicOn.value ? t('music.turnOff') : t('music
 @media (max-width: 640px) {
   .app-header { padding: 10px; gap: 6px; flex-wrap: wrap; }
   .brand-text { display: none; }
+  .nav-link span { display: none; }
+  .nav-link { padding: 7px 10px; }
   .q-txt, .m-txt { display: none; }
   .m-toggle { padding: 8px 10px; }
   .quality { padding: 8px 10px; }
