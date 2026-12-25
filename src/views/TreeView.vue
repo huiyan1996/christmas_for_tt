@@ -19,7 +19,7 @@ const sceneError = ref(false);
 const wishes = ref([]);
 const loading = ref(true);
 const introOpen = ref(true);
-const demo = ref(false);
+const loadFailed = ref(false);
 const currentIndex = ref(-1);
 const scattered = ref(false);
 const hover = ref(null);
@@ -177,7 +177,7 @@ async function load() {
   loading.value = true;
   const res = await fetchWishes();
   wishes.value = res.wishes;
-  demo.value = res.demo;
+  loadFailed.value = res.failed;
   loading.value = false;
   scene.value?.setWishes(wishes.value);
   await nextTick();
@@ -272,9 +272,8 @@ onBeforeUnmount(() => {
           <template v-if="wishes.length">
             {{ t('tree.count', { n: wishes.length }) }}
           </template>
-          <template v-else-if="!loading">{{ t('tree.empty') }}</template>
+          <template v-else-if="!loading">{{ t(loadFailed ? 'tree.loadFailed' : 'tree.empty') }}</template>
         </p>
-        <p v-if="demo" class="demo">⚠️ {{ t('tree.demo') }}</p>
         <div class="dock-actions">
           <button type="button" class="pill" :class="{ active: scattered }" :aria-pressed="scattered" @click.stop="toggleScatter">
             {{ scattered ? t('tree.gather') : t('tree.scatter') }}
@@ -282,7 +281,6 @@ onBeforeUnmount(() => {
           <button type="button" class="pill icon" :aria-pressed="sfxOn" :title="sfxOn ? t('tree.sfxOn') : t('tree.sfxOff')" @click.stop="sfxOn = !sfxOn">
             {{ sfxOn ? '🔊' : '🔇' }}
           </button>
-          <RouterLink to="/submit" class="pill primary">{{ t('tree.makeWish') }}</RouterLink>
         </div>
         <div class="status">{{ statusText }}</div>
       </section>
@@ -423,8 +421,7 @@ h1:lang(en) { font-size: clamp(30px, 5.4vw, 72px); letter-spacing: -.02em; } /* 
 .focused .dock { opacity: 0; pointer-events: none; }
 .count { margin: 0; font-family: var(--serif); font-size: 17px; color: #f1e4c6; letter-spacing: .04em; }
 .count small { font-family: var(--font); font-size: 12px; color: var(--text-dim); letter-spacing: .02em; }
-.demo { margin: 0; font-size: 12px; color: #f5c798; }
-.count, .demo { text-shadow: 0 1px 10px rgba(4, 8, 16, .95), 0 0 2px rgba(4, 8, 16, .9); }
+.count { text-shadow: 0 1px 10px rgba(4, 8, 16, .95), 0 0 2px rgba(4, 8, 16, .9); }
 .dock-actions { display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 12px 32px rgba(0, 0, 0, .32); pointer-events: auto; }
 .pill {
   border: 1px solid transparent; background: transparent; color: rgba(243, 238, 225, .82); border-radius: 999px;
@@ -472,7 +469,6 @@ html.low-spec .dock-actions, html.low-spec .intro, html.low-spec .toast { backdr
 @media (max-width: 720px) {
   .dock { left: 12px; right: 12px; bottom: 66px; max-width: none; gap: 6px; }
   .count { font-size: 14px; }
-  .demo { font-size: 11px; }
   .status, .hint { display: none; }
 }
 </style>

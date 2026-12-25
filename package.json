@@ -3,11 +3,10 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Interactive 3D Christmas Wish Tree - Vue 3 + Three.js + MediaPipe + Netlify Functions + MongoDB",
+  "description": "Interactive 3D Christmas Wish Tree - Vue 3 + Three.js + MediaPipe, fully static",
   "scripts": {
     "postinstall": "node scripts/copy-mediapipe-wasm.mjs",
-    "dev": "netlify dev",
-    "dev:vite": "vite",
+    "dev": "vite",
     "build": "node scripts/copy-mediapipe-wasm.mjs && vite build",
     "preview": "vite preview"
   },
@@ -16,14 +15,12 @@
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.4.0",
-    "mongodb": "^7.10.0",
     "three": "^0.187.0",
     "vue": "^3.5.47",
     "vue-router": "^5.7.1"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.1.1",
-    "netlify-cli": "^27.29.0",
     "vite": "^8.4.3"
   }
 }
